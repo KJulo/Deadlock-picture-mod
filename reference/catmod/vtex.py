@@ -40,8 +40,34 @@ def bc4_constant(value: int, w: int, h: int) -> bytes:
     return block * ((w // 4) * (h // 4))
 
 
-def rebuild(template: bytes, image: Image.Image | None = None, constant: int | None = None) -> bytes:
-    """New vtex_c with the template's header; pixels from `image` (BC7) or `constant` (BC4)."""
+def resize_header(template: bytes, size: int) -> bytes:
+    """Template with a square power-of-two size and its full mip chain (down to 4x4) declared.
+
+    The DATA block holds width/height (u16 at 20/22) and the mip count (u8 at 27); its only
+    extra data is a 1 KB low-res streaming fallback that does not depend on the size. The pixel
+    trailer is left empty, for rebuild() to fill.
+    """
+    if size & (size - 1) or not 4 <= size <= 16384:
+        raise ValueError(f"texture size must be a power of two, got {size}")
+    res = info(template)["res"]
+    i = res.block_index("DATA")
+    d = bytearray(res.blocks[i][1])
+    struct.pack_into("<HH", d, 20, size, size)
+    d[27] = size.bit_length() - 2  # 4096 -> 11 mips: 4096 ... 4
+    res.blocks[i] = ("DATA", bytes(d))
+    res.trailer = b""
+    return res.serialize()
+
+
+def rebuild(template: bytes, image: Image.Image | None = None, constant: int | None = None,
+            size: int | None = None) -> bytes:
+    """New vtex_c with the template's header; pixels from `image` (BC7) or `constant` (BC4).
+
+    `size` (power of two) overrides the template's resolution; otherwise the pixel data must keep
+    the template's exact size.
+    """
+    if size is not None and size != info(template)["width"]:
+        template = resize_header(template, size)
     meta = info(template)
     res, w, h, fmt, mips = meta["res"], meta["width"], meta["height"], meta["format"], meta["mips"]
     chain = []
@@ -59,7 +85,7 @@ def rebuild(template: bytes, image: Image.Image | None = None, constant: int | N
         else:
             raise NotImplementedError(f"vtex format {fmt}")
     pixels = b"".join(reversed(chain))  # smallest mip first
-    if len(pixels) != len(res.trailer):
+    if size is None and len(pixels) != len(res.trailer):
         raise ValueError(f"pixel data size {len(pixels)} != original {len(res.trailer)}")
     res.trailer = pixels
     return res.serialize()

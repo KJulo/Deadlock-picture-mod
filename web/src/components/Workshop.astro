@@ -28,15 +28,10 @@ const shapeIcons = {
 } as const;
 const shapes = (Object.keys(shapeIcons) as (keyof typeof shapeIcons)[])
   .map((value) => ({ value, name: w.shapes[value], icon: shapeIcons[value] }));
-// Ready-made pictures for people without a photo in mind. SVGs are rasterized in the browser.
-const tn = w.templates;
-const templates = [
-  [tn.cat, '/sample.jpg'], [tn.eye, '/templates/ojo.svg'], [tn.skull, '/templates/calavera.svg'],
-  [tn.heart, '/templates/corazon.svg'], [tn.moon, '/templates/luna.svg'], [tn.flame, '/templates/llama.svg'],
-  [tn.eightBall, '/templates/bola8.svg'], [tn.duck, '/templates/pato.svg'], [tn.crystal, '/templates/cristal.svg'],
-];
+// Ready-made picture for people without a photo in mind: the sample cat.
+const templates = [[w.templates.cat, '/sample.jpg']];
 // Runtime strings for the script below.
-const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal }, status: { ...t.status, templateError: w.templateError }, errors: t.errors };
+const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal }, status: t.status, errors: t.errors };
 ---
 <section id="taller" class="workshop wrap" aria-labelledby="taller-title" data-messages={JSON.stringify(messages)}>
   <h1 id="taller-title" class="visually-hidden">{w.title}</h1>
@@ -775,22 +770,8 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
       document.querySelectorAll('.tpl').forEach((o) => o.classList.remove('on'));
     }
   });
-  // templates: photos go as they are; SVGs are drawn onto a canvas and sent as PNG
   async function templateBlob(src: string): Promise<Blob> {
-    const res = await fetch(src);
-    if (!src.endsWith('.svg')) return res.blob();
-    const url = URL.createObjectURL(await res.blob());
-    try {
-      const pic = new Image();
-      pic.src = url;
-      await pic.decode();
-      const canvas = Object.assign(document.createElement('canvas'), { width: 1024, height: 1024 });
-      canvas.getContext('2d')!.drawImage(pic, 0, 0, 1024, 1024);
-      return await new Promise<Blob>((ok, fail) =>
-        canvas.toBlob((b) => (b ? ok(b) : fail(new Error(msg('templateError')))), 'image/png'));
-    } finally {
-      URL.revokeObjectURL(url);
-    }
+    return (await fetch(src)).blob();
   }
   document.querySelectorAll<HTMLButtonElement>('.tpl').forEach((b) =>
     b.addEventListener('click', async () => {
@@ -1084,7 +1065,7 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
   .drop :global(strong) { display: block; font: 600 1.3rem/1.2 var(--font-display); color: var(--cream); margin-bottom: 2px; }
   .templates { margin-top: 16px; display: grid; gap: 8px; }
   .templates .small { margin: 0; }
-  .tpl-row { display: grid; grid-template-columns: repeat(9, minmax(0, 52px)); gap: clamp(6px, 1.5vw, 10px); }
+  .tpl-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(0, 52px)); gap: clamp(6px, 1.5vw, 10px); }
   .tpl {
     width: 100%; aspect-ratio: 1; padding: 0; border: 0; border-radius: 50%; overflow: hidden; cursor: pointer;
     background: var(--ink-3); box-shadow: 0 0 0 1px var(--line); transition: transform 0.15s, box-shadow 0.15s;
@@ -1250,7 +1231,6 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
     .arch { aspect-ratio: 1 / 1; max-height: 70vh; width: 100%; margin-inline: auto; }
   }
   @media (max-width: 520px) {
-    .tpl-row { grid-template-columns: repeat(5, minmax(0, 52px)); }
     .shapes { grid-template-columns: repeat(3, 1fr); }
     .layouts { grid-template-columns: repeat(2, 1fr); }
     .sticker-opts { grid-template-columns: 1fr; }

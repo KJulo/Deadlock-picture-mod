@@ -67,14 +67,54 @@ def build_mod(photo, params: PhotoParams | None = None, shape: str = "sphere",
         texture = sphere_texture(photo, params)  # RGBA, alpha = params.color_alpha
 
     model, grids = build_sphere_model(templates.load(templates.MODEL), uv_encoding=uv_encoding)
+    return _assemble(model, grids, texture, params, roughness_map, uv_encoding)
+
+
+def build_custom_mod(glb, color_alpha: float = 1.0, roughness: float = 0.69, yaw_deg: float = 0.0,
+                     uv_encoding: str = "auto", drop_ground: bool = False,
+                     front_photo=None, tex_size: int = 4096, views=None, shape_glb=None,
+                     face_photo=None) -> ModResult:
+    """A custom .glb model (its own UVs and base colour texture) as the soul container.
+
+    `tex_size`: the colour texture's resolution; every LOD gets a quarter of it (4096 -> 2048 per
+    LOD; the original container texture is 2048)."""
+    from .custom import build_custom_model, prepare
+
+    params = PhotoParams(color_alpha=color_alpha, roughness=roughness).validate()
+    m = prepare(glb, yaw_deg=yaw_deg, ground=drop_ground, shape_path=shape_glb)
+    if front_photo is not None:  # RGBA photo the model was generated from (background removed)
+        from .project import project_front
+        m.texture, info = project_front(m, Image.open(front_photo))
+        print("front photo:", info)
+    if face_photo is not None:  # RGBA photo whose face is projected, aligned on the face itself
+        from .project import project_face
+        m.texture, info = project_face(m, Image.open(face_photo))
+        print("face photo:", info)
+    if views:  # several RGBA views of the same object, projected onto the texture
+        from .project import project_views
+        m.texture, info = project_views(m, [Image.open(v) for v in views])
+        for v, i in zip(views, info):
+            print("view", v, i)
+    model, stats, texture = build_custom_model(templates.load(templates.MODEL), m, uv_encoding=uv_encoding,
+                                               size=tex_size)
+    texture = texture.convert("RGBA")
+    texture.putalpha(round(color_alpha * 255))
+    return _assemble(model, stats, texture, params, None, uv_encoding, color_size=tex_size)
+
+
+def _assemble(model: bytes, grids, texture: Image.Image, params: PhotoParams,
+              roughness_map: Image.Image | None, uv_encoding: str,
+              color_size: int | None = None) -> ModResult:
     color_tpl = templates.load(templates.COLOR)
     nr_tpl = templates.load(templates.NORMAL_ROUGH)
     ao_tpl = templates.load(templates.AO)
 
     size = vtex.info(color_tpl)["width"]
+    csize = color_size or size
     files = {
         templates.MODEL.game_path: model,
-        templates.COLOR.game_path: vtex.rebuild(color_tpl, texture.resize((size, size), Image.LANCZOS)),
+        templates.COLOR.game_path: vtex.rebuild(color_tpl, texture.resize((csize, csize), Image.LANCZOS),
+                                                size=color_size),
         templates.NORMAL_ROUGH.game_path: vtex.rebuild(nr_tpl, _normal_rough(size, params, roughness_map)),
         templates.AO.game_path: vtex.rebuild(ao_tpl, constant=255),  # no baked occlusion
     }

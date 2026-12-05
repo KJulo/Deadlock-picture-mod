@@ -31,6 +31,25 @@ Opciones de `build`:
 | `--back mirror\|flip\|color` | solo para `wrap`: qué va en la parte de atrás |
 | `--rotate GRADOS` | rota la foto antes de proyectarla |
 
+### Un modelo 3D propio en vez de la esfera
+
+```bash
+.venv/bin/python reference/scripts/catmod_cli.py model mi_modelo.glb -o build/modelo/pak01_dir.vpk
+```
+
+Recibe un `.glb` con textura de color, por ejemplo uno generado con imagen a 3D (Meshy, Tripo, TRELLIS). Como el juego tiene un presupuesto fijo por LOD (LOD3: 1444 vértices / 1088 triángulos), cada LOD se simplifica sin UV (meshoptimizer), se le hace un atlas nuevo con xatlas y se hornea el color del modelo original por punto más cercano. Cada LOD usa un cuadrante de la textura de color, que para modelos propios es de 4096² (2048² por LOD; el original es 2048²). La física sigue siendo la esfera original.
+
+| Opción | Qué hace |
+|---|---|
+| `--yaw` / `--roughness` / `--color-alpha` | rotación, rugosidad y alpha del color |
+| `--tex-size 2048\|4096` | resolución de la textura de color (4096 por defecto) |
+| `--drop-ground` | borra el piso o la sombra que agregan algunos generadores (TRELLIS) y los pedazos sueltos |
+| `--shape OTRO.glb ...` | simplifica estas mallas (por ejemplo, las versiones reducidas del propio generador) y hornea el color desde `MODEL` |
+| `--front-photo FOTO.png` | proyecta la foto original (RGBA sin fondo) sobre el frente del modelo, con espejo para el lado que la foto ve de canto |
+| `--face-photo FOTO.png` | proyecta solo la cara, alineada sobre la cabeza con ECC (OpenCV); mantiene los ojos del modelo y solo les cambia el color del iris |
+| `--views V1.png V2.png ...` | proyecta varias vistas del mismo objeto (experimental: si las vistas no calzan con la forma, deja imágenes dobles) |
+| `--install` / `--downloads` | igual que en `build` |
+
 Para probar en el juego, en sandbox o en una partida privada, abre la consola y ejecuta: `sv_cheats 1`, `citadel_give_gold 5000 1` (almas sin asegurar) y `kill`.
 
 ## Cómo funciona
