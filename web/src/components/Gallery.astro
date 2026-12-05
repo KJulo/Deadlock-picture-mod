@@ -1,0 +1,45 @@
+---
+// Ready-made 3D soul containers: download only, no editing (built with `catmod_cli.py model`).
+import { useDict } from '../i18n/ui';
+const t = useDict(Astro.currentLocale);
+const m = t.models;
+// file in public/mods/, thumbnail in public/mods/, size shown on the button
+const mods = [
+  { ...m.items.panda, file: 'catmod_panda.vpk', thumb: 'panda.jpg', mb: 14 },
+  { ...m.items.gatonejo, file: 'catmod_gatonejo.vpk', thumb: 'gatonejo.jpg', mb: 14 },
+];
+---
+<section id="modelos" class="models wrap" aria-labelledby="modelos-title">
+  <h2 id="modelos-title" class="section-title">{m.title}</h2>
+  <p class="intro">{m.intro}</p>
+  <ul class="grid">
+    {mods.map((mod) => (
+      <li class="model">
+        <img src={`/mods/${mod.thumb}`} alt={mod.alt} width="640" height="640" loading="lazy" />
+        <div class="body">
+          <h3>{mod.name}</h3>
+          <a class="dl caps" href={`/mods/${mod.file}`} download={mod.file}>
+            {m.download} <span class="size">.vpk · {mod.mb} MB</span>
+          </a>
+        </div>
+      </li>
+    ))}
+  </ul>
+  <p class="note">{m.note}</p>
+</section>
+<style>
+  .models { padding-block: clamp(40px, 6vw, 72px) 24px; max-width: 860px; }
+  .intro { margin: 0 0 20px; color: var(--cream-2); max-width: 68ch; }
+  .grid { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+  .model { background: var(--ink-2); border: 1px solid var(--line); display: flex; flex-direction: column; }
+  .model img { width: 100%; height: auto; aspect-ratio: 1; display: block; border-bottom: 1px solid var(--line); }
+  .body { padding: 16px 18px 18px; display: grid; gap: 8px; flex: 1; align-content: start; }
+  h3 { margin: 0; font: 700 1.45rem/1.1 var(--font-display); color: var(--cream); }
+  .dl {
+    justify-self: start; margin-top: 6px; padding: 8px 14px; text-decoration: none;
+    color: var(--ink-1); background: var(--gold); border: 1px solid var(--gold); transition: background 0.2s;
+  }
+  .dl:hover { background: var(--gold-bright); color: var(--ink-1); }
+  .size { opacity: 0.75; }
+  .note { margin: 14px 0 0; color: var(--muted); font-size: 0.9rem; }
+</style>
