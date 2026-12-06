@@ -406,7 +406,7 @@ func stickerTexelPhotos(photos []*RGB, p Params) func(d vec) [3]float64 {
 
 func validShape(name string) bool {
 	_, ok := mesh.ShapeByName(name)
-	return ok || name == mesh.MedallionsShape
+	return ok || name == mesh.MedallionsShape || name == mesh.OrnamentShape
 }
 
 // MedallionRad is the angular radius of each medallion: the seal plus its ring, capped so
@@ -423,10 +423,44 @@ func Texture(photo *RGB, p Params, size int) (*image.NRGBA, error) {
 
 // TexturePhotos renders the same multi-photo texture for preview and build.
 func TexturePhotos(photos []*RGB, p Params, size int) (*image.NRGBA, error) {
-	if p.Shape == mesh.MedallionsShape {
+	switch p.Shape {
+	case mesh.MedallionsShape:
 		return MedallionTexturePhotos(photos, p, size)
+	case mesh.OrnamentShape:
+		// the ornament's sphere is an equirect UV sphere; its cap, rim and loop sample the
+		// gold band painted over the top rows (the pole they cover is hidden under the cap)
+		tex, err := sphereTexturePhotos(photos, p, size, false)
+		if err != nil {
+			return nil, err
+		}
+		PaintOrnamentGold(tex)
+		return tex, nil
 	}
 	return SphereTexturePhotos(photos, p, size)
+}
+
+// PaintOrnamentGold paints the texture's top mesh.OrnamentGoldRows as a vertical gold gradient
+// with a highlight near the top (the ornament's cap, rim and loop map into it).
+func PaintOrnamentGold(tex *image.NRGBA) {
+	b := tex.Bounds()
+	rows := int(math.Max(4, math.Round(mesh.OrnamentGoldRows*float64(b.Dy()))))
+	light, mid, dark := [3]float64{250, 222, 130}, [3]float64{196, 150, 52}, [3]float64{120, 84, 22}
+	for y := 0; y < rows; y++ {
+		t := float64(y) / float64(rows-1)
+		var c [3]float64
+		for k := range c {
+			if t < 0.3 {
+				c[k] = light[k] + (mid[k]-light[k])*t/0.3
+			} else {
+				c[k] = mid[k] + (dark[k]-mid[k])*(t-0.3)/0.7
+			}
+		}
+		row := tex.Pix[(b.Min.Y+y)*tex.Stride:]
+		for x := 0; x < b.Dx(); x++ {
+			px := row[4*x:]
+			px[0], px[1], px[2] = uint8(math.Round(c[0])), uint8(math.Round(c[1])), uint8(math.Round(c[2]))
+		}
+	}
 }
 
 // MedallionTexture renders the six seals into the atlas discs of mesh.MedallionUV. Each texel
