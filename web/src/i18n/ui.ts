@@ -58,7 +58,7 @@ const es = {
     retry: 'Reintentar',
     shape: 'La forma',
     shapesLegend: 'Modelo 3D',
-    shapes: { sphere: 'Esfera', cube: 'Dado', gem: 'Gema', coin: 'Moneda', egg: 'Huevo', d20: 'Dado de 20', capsule: 'Cápsula', heart: 'Corazón', brilliant: 'Brillante', medallions: 'Medallones' },
+    shapes: { sphere: 'Esfera', cube: 'Dado', gem: 'Gema', coin: 'Moneda', egg: 'Huevo', d20: 'Dado de 20', capsule: 'Cápsula', heart: 'Corazón', brilliant: 'Brillante', medallions: 'Medallones', ornament: 'Esfera navideña' },
     layoutLegend: 'Sellos',
     layouts: {
       cube6: { name: 'Seis sellos', note: 'La foto seis veces: se ve entera caiga como caiga.' },
@@ -211,7 +211,7 @@ const en: Dict = {
     retry: 'Retry',
     shape: 'The shape',
     shapesLegend: '3D model',
-    shapes: { sphere: 'Sphere', cube: 'Die', gem: 'Gem', coin: 'Coin', egg: 'Egg', d20: 'D20', capsule: 'Capsule', heart: 'Heart', brilliant: 'Brilliant', medallions: 'Medallions' },
+    shapes: { sphere: 'Sphere', cube: 'Die', gem: 'Gem', coin: 'Coin', egg: 'Egg', d20: 'D20', capsule: 'Capsule', heart: 'Heart', brilliant: 'Brilliant', medallions: 'Medallions', ornament: 'Christmas bauble' },
     layoutLegend: 'Seals',
     layouts: {
       cube6: { name: 'Six seals', note: 'The photo six times: it shows in full however it lands.' },

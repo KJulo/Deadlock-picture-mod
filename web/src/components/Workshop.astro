@@ -25,6 +25,7 @@ const shapeIcons = {
   heart: '<path d="M24 41C20 37 5 27 5 17 5 7 17 4 24 13 31 4 43 7 43 17 43 27 28 37 24 41Z"/>',
   brilliant: '<path d="M5 16 13 7 35 7 43 16 24 42Z M5 16H43 M13 7 17 16 24 42 31 16 35 7" stroke-linejoin="round"/>',
   medallions: '<circle cx="24" cy="24" r="7"/><circle cx="9" cy="24" r="5"/><circle cx="39" cy="24" r="5"/><circle cx="24" cy="9" r="5"/><circle cx="24" cy="39" r="5"/>',
+  ornament: '<circle cx="24" cy="29" r="15"/><rect x="19" y="10" width="10" height="5" rx="1.5"/><circle cx="24" cy="6" r="3"/>',
 } as const;
 const shapes = (Object.keys(shapeIcons) as (keyof typeof shapeIcons)[])
   .map((value) => ({ value, name: w.shapes[value], icon: shapeIcons[value] }));
@@ -526,13 +527,15 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
 
   function syncLayout() {
     const wrap = !isMedallions() && checked('layout') === 'wrap';
-    // one seal can grow to half the sphere (90°); several seals stop at 45° so they never meet
+    // one seal can grow to half the sphere (90°); two seals face each other (180° apart) and stop
+    // at 80°, leaving room for their rings; six seals stop at 45° so neighbours never meet
     const single = !isMedallions() && checked('layout') === 'single';
+    const twice = !isMedallions() && checked('layout') === 'twice';
     const size = $<HTMLInputElement>('sticker_deg');
-    const max = single ? 90 : 45;
+    const max = single ? 90 : twice ? 80 : 45;
     if (size.max !== String(max)) {
       size.max = String(max);
-      size.value = single ? '90' : String(Math.min(+size.value, 40));
+      size.value = single ? '90' : String(Math.min(+size.value, twice ? max : 40));
     }
     $('layouts').hidden = isMedallions(); // medallions are always the six seals
     $('sticker-opts').hidden = wrap;
@@ -547,6 +550,7 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
   let wasMedallions = false;
   document.querySelectorAll('input[name="shape"]').forEach((el) => el.addEventListener('change', () => {
     if (isMedallions() !== wasMedallions) resetSeals();
+    if (checked('shape') === 'ornament') christmasDefaults();
     syncLayout();
     syncModPlaceholder();
     clearTimeout(timer);
@@ -555,6 +559,28 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
     wasMedallions = isMedallions();
     scheduleCheckpoint();
   }));
+  // The ornament's cap covers the top of the sphere: six seals would hide one under it, so it
+  // switches to two sides. Untouched default colours become a red bauble with a gold ring.
+  function christmasDefaults() {
+    const pick = (name: string, value: string) => {
+      const r = document.querySelector<HTMLInputElement>(`input[name="${name}"][value="${value}"]`);
+      if (r) r.checked = true;
+    };
+    if (checked('layout') === 'cube6') {
+      pick('layout', 'twice');
+      resetSeals();
+      // bigger photos for a bauble: 60° of each side (two seals allow up to 80°)
+      const size = $<HTMLInputElement>('sticker_deg');
+      size.max = '80';
+      size.value = '60';
+    }
+    if (!bgCustom && !ringCustom && checked('bg') === '#18788c' && checked('ring') === '#ebebeb') {
+      pick('bg', '#6e1f1f');
+      pick('ring', '#c9a45c');
+      syncCustomSwatches();
+      drawSeal();
+    }
+  }
   document.querySelectorAll('input[name="layout"]').forEach((el) =>
     el.addEventListener('change', () => { resetSeals(); syncLayout(); later(); }));
   document.querySelectorAll('input[name="bg"]').forEach((el) =>
