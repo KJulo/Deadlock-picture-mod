@@ -4,6 +4,7 @@
   catmod_cli.py fetch                       # extract template files from the local game install
   catmod_cli.py build PHOTO [options]       # build VPK (+ previews, + install / copy to Downloads)
   catmod_cli.py model MODEL.glb [options]   # VPK with a custom 3D model (e.g. image-to-3D) as the container
+  catmod_cli.py ornament PHOTO [options]    # Christmas bauble: photo sphere + gold cap and loop
   catmod_cli.py calibrate PHOTO [options]   # VPK with labelled alpha/roughness bands for in-game tests
   catmod_cli.py uvtest PHOTO [options]      # diagnostic: half sphere f16 UVs (orange bg), half snorm (teal)
   catmod_cli.py uninstall                   # remove the directly installed pak09
@@ -154,6 +155,7 @@ def main():
     f.add_argument("--citadel", type=Path, default=templates.DEFAULT_CITADEL)
     add_photo_args(sub.add_parser("build"))
     add_model_args(sub.add_parser("model"))
+    add_photo_args(sub.add_parser("ornament"))
     add_photo_args(sub.add_parser("calibrate"))
     add_photo_args(sub.add_parser("uvtest"))
     sub.add_parser("uninstall")
@@ -173,6 +175,17 @@ def main():
         for lod, (v, t) in enumerate(result.grids):
             print(f"LOD{lod}: {v} vertices, {t} triangles")
         finish(a, result, a.roughness)
+    elif a.cmd == "ornament":
+        from catmod.ornament import build_ornament_glb
+        params = params_from(a)
+        if a.layout == "cube6":  # the cap covers the top sticker: default to front + back
+            params.layout = "twice"
+        glb = a.output.parent / "ornament.glb"
+        a.output.parent.mkdir(parents=True, exist_ok=True)
+        build_ornament_glb(a.photo, glb, params.validate())
+        a.model = glb  # finish() skips the sphere-only 3D page for models
+        result = build_custom_mod(glb, params.color_alpha, params.roughness)
+        finish(a, result, params.roughness)
     elif a.cmd == "uvtest":
         import dataclasses
         import numpy as np
