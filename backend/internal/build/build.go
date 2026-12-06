@@ -90,10 +90,13 @@ func ModPhotos(t *Templates, photoData [][]byte, p photo.Params) (*Result, error
 	return modFromTexture(t, texture, Geometry(p), p.Roughness, relief)
 }
 
-// Geometry returns the mesh for p.Shape (validated): a radial shape or the medallions.
+// Geometry returns the mesh for p.Shape (validated): a radial shape, the medallions or the ornament.
 func Geometry(p photo.Params) mesh.Geometry {
 	if p.Shape == mesh.MedallionsShape {
 		return mesh.MedallionGeometry(vmdl.SphereRadius, p.MedallionRad())
+	}
+	if p.Shape == mesh.OrnamentShape {
+		return mesh.OrnamentGeometry(vmdl.SphereRadius)
 	}
 	shape, _ := mesh.ShapeByName(p.Shape)
 	if power := mesh.AtlasPowerByName(p.Shape); power != 0 {

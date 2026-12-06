@@ -456,3 +456,30 @@ func TestParallelTextureDeterminism(t *testing.T) {
 		})
 	}
 }
+
+func TestOrnamentTexture(t *testing.T) {
+	img := &RGB{W: 4, H: 4, Pix: make([]uint8, 4*4*3)}
+	for i := range img.Pix {
+		img.Pix[i] = 200 // photo: light grey
+	}
+	p := DefaultParams()
+	p.Shape, p.Layout, p.BgColor = mesh.OrnamentShape, "twice", [3]uint8{150, 16, 28}
+	tex, err := Texture(img, p, 256)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// the top rows are the gold band (gold: red > green > blue, bright)
+	for _, y := range []int{0, 3} {
+		if c := tex.NRGBAAt(17, y); !(c.R > c.G && c.G > c.B && c.R > 110) {
+			t.Errorf("row %d not gold: %v", y, c)
+		}
+	}
+	// below it the plain equirect sphere: the front sticker (+X: u = 0, v = 0.5) shows the
+	// photo and the side between stickers (+Y: u = 0.25) the background
+	if c := tex.NRGBAAt(0, 128); c.R != 200 {
+		t.Errorf("front sticker: %v", c)
+	}
+	if c := tex.NRGBAAt(64, 128); c.R != 150 || c.G != 16 || c.B != 28 {
+		t.Errorf("background: %v", c)
+	}
+}

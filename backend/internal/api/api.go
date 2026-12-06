@@ -2,7 +2,7 @@
 //
 //	GET  /healthz        liveness probe
 //	GET  /api/defaults   default parameters and limits (for the frontend's controls)
-//	GET  /api/mesh       the model exactly as the game reads it (?lod=0..3&shape=sphere|cube|…)
+//	GET  /api/mesh       the model exactly as the game reads it (?lod=0..3&shape=sphere|cube|…|ornament)
 //	POST /api/texture    multipart photo (+ params) -> sphere texture as JPEG (?size=256..2048);
 //	                     with ?map=normal accepts JSON params (or multipart) -> normal map PNG
 //	POST /api/build      multipart photo (+ params) -> the .vpk to import in Deadlock Mod Manager
@@ -84,6 +84,13 @@ func New(cfg Config, b BuildFunc) (*Server, error) {
 			}
 			meshes[name] = append(meshes[name], m)
 		}
+	}
+	for lod := range vmdl.LODs { // the ornament does not depend on any parameter either
+		m, err := meshJSON(lod, mesh.OrnamentShape, mesh.OrnamentGeometry(vmdl.SphereRadius))
+		if err != nil {
+			return nil, err
+		}
+		meshes[mesh.OrnamentShape] = append(meshes[mesh.OrnamentShape], m)
 	}
 	s := &Server{cfg: cfg, build: b, slots: make(chan struct{}, cfg.MaxConcurrent), mesh: meshes}
 	if cfg.RateLimitPerMin > 0 {
@@ -338,7 +345,7 @@ func (s *Server) healthz(w http.ResponseWriter, r *http.Request) {
 func (s *Server) defaults(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"params":           photo.DefaultParams(),
-		"shapes":           append(append([]string{}, mesh.ShapeNames...), mesh.MedallionsShape),
+		"shapes":           append(append([]string{}, mesh.ShapeNames...), mesh.MedallionsShape, mesh.OrnamentShape),
 		"max_upload_bytes": s.cfg.MaxUploadBytes,
 		"texture_size":     photo.TexSize,
 	})

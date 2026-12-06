@@ -159,6 +159,16 @@ func TestMesh(t *testing.T) {
 	if rec.Code != 200 || cube.Shape != "cube" || len(cube.Normals) != len(cube.Positions) || len(cube.Positions) == 0 {
 		t.Errorf("cube: %d %q %d normals", rec.Code, cube.Shape, len(cube.Normals))
 	}
+	var orn struct {
+		Shape     string
+		Positions []float32
+		Normals   []float32
+	}
+	rec = do(h, httptest.NewRequest("GET", "/api/mesh?shape=ornament&lod=3", nil))
+	json.Unmarshal(rec.Body.Bytes(), &orn)
+	if rec.Code != 200 || orn.Shape != "ornament" || len(orn.Normals) != len(orn.Positions) || len(orn.Positions) == 0 {
+		t.Errorf("ornament: %d %q %d normals", rec.Code, orn.Shape, len(orn.Normals))
+	}
 	if rec := do(h, httptest.NewRequest("GET", "/api/mesh?shape=teapot", nil)); rec.Code != 400 {
 		t.Errorf("teapot: %d", rec.Code)
 	}
