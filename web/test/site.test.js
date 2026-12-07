@@ -32,6 +32,7 @@ for (const [lang, path] of Object.entries(pages)) {
     const html = read(path);
     const ids = new Set(attr(html, /\sid="([^"]+)"/g));
     for (const id of ['taller', 'view', 'overlay', 'overlay-text', 'overlay-retry', 'photo', 'drop', 'seal', 'add-seal', 'apply-all',
+      'bg-remove', 'bg-remove-status',
       'zoom', 'turn', 'sticker_deg', 'ring_deg', 'relief', 'bg-custom', 'ring-custom', 'advanced', 'back-opts',
       'contrast', 'saturation', 'roughness', 'bg_roughness', 'metal', 'finish', 'finish-custom', 'mod-name', 'forge', 'status', 'undo', 'redo', 'reset-all', 'legend-move', 'cover-link',
       'out-zoom', 'out-turn', 'out-sticker_deg', 'out-ring_deg', 'out-relief', 'out-contrast', 'out-saturation', 'out-roughness', 'out-bg_roughness', 'out-metal',
@@ -44,7 +45,9 @@ for (const [lang, path] of Object.entries(pages)) {
     const json = raw.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
     const messages = JSON.parse(json);
     for (const key of ['workshop', 'status', 'errors']) assert.ok(messages[key], `messages.${key} is missing`);
-    for (const key of ['connecting', 'tooBigTotal']) assert.ok(messages.status[key], `messages.status.${key} is missing`);
+    for (const key of ['connecting', 'tooBigTotal', 'bgDownloading', 'bgRemoving', 'bgErrorDownload']) assert.ok(messages.status[key], `messages.status.${key} is missing`);
     assert.ok(messages.errors.rate_limited, 'messages.errors.rate_limited is missing');
+    // background removal runtime must stay lazy-loaded (not referenced in the initial HTML)
+    assert.doesNotMatch(html, /ort(\.webgpu)?\.bundle/);
   });
 }

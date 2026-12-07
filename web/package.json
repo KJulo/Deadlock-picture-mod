@@ -15,6 +15,7 @@
     "@fontsource/barlow-condensed": "5.3.0",
     "@fontsource/grenze": "5.3.0",
     "@fontsource/jost": "5.3.0",
+    "@imgly/background-removal": "1.7.0",
     "astro": "7.4.3",
     "three": "0.186.1"
   }
