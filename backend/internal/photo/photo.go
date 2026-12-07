@@ -70,6 +70,7 @@ type Params struct {
 	Shape       string     `json:"shape"`        // sphere variant only: mesh.ShapeNames or "medallions"
 	Layout      string     `json:"layout"`       // cube6 | twice | wrap | single | strip (sphere only)
 	StripRepeat int        `json:"strip_repeat"` // horizontal repetitions for strip layout (2..12)
+	StripGap    float64    `json:"strip_gap"`    // fraction of each strip tile left as gap (0..0.5)
 	Center      [2]float64 `json:"center"`       // photo point (0..1) placed at each sticker's centre
 	Radius      float64    `json:"radius"`       // photo disc radius, fraction of the shorter side
 	Projection  string     `json:"projection"`   // equidistant | ortho
@@ -111,6 +112,8 @@ func (p Params) Validate() error {
 		return fmt.Errorf("%w: unknown layout %q", ErrBadParams, p.Layout)
 	case p.StripRepeat < 2 || p.StripRepeat > 12:
 		return fmt.Errorf("%w: strip_repeat must be within 2..12", ErrBadParams)
+	case !in(p.StripGap, 0, 0.5):
+		return fmt.Errorf("%w: strip_gap must be within 0..0.5", ErrBadParams)
 	case p.Projection != "equidistant" && p.Projection != "ortho":
 		return fmt.Errorf("%w: unknown projection %q", ErrBadParams, p.Projection)
 	case p.Back != "reflect" && p.Back != "reflect-flip" && p.Back != "fade" && p.Back != "extend" && p.Back != "mirror" && p.Back != "flip" && p.Back != "color":
@@ -325,6 +328,7 @@ func sphereTexturePhotos(photos []*RGB, p Params, size int, atlas bool) (*image.
 	lettering := newLettering(p)
 	stripHalfLon := math.Pi / float64(p.StripRepeat)
 	stripPeriod := 2 * stripHalfLon
+	stripPhotoHalfLon := stripHalfLon * (1 - p.StripGap)
 	stripHalfLat := p.StickerDeg * math.Pi / 180
 	stripRingRad := p.RingDeg * math.Pi / 180
 
@@ -367,17 +371,21 @@ func sphereTexturePhotos(photos []*RGB, p Params, size int, atlas bool) (*image.
 					}
 				} else if p.Layout == "strip" {
 					lon := math.Atan2(d[1], d[0])
-					sx := math.Remainder(lon, stripPeriod) / stripHalfLon
+					localLon := math.Remainder(lon, stripPeriod)
+					absLon := math.Abs(localLon)
 					lat := math.Asin(math.Max(-1, math.Min(1, d[2])))
 					absLat := math.Abs(lat)
-					switch {
-					case absLat <= stripHalfLat:
-						x, y := at(sx, lat/stripHalfLat)
+					if absLon <= stripPhotoHalfLon && absLat <= stripHalfLat {
+						x, y := at(localLon/stripPhotoHalfLon, lat/stripHalfLat)
 						px = sampleBilinear(photo, x, y)
-					case absLat <= stripHalfLat+stripRingRad:
-						px = [3]float64{float64(p.RingColor[0]), float64(p.RingColor[1]), float64(p.RingColor[2])}
-					default:
-						px = [3]float64{float64(p.BgColor[0]), float64(p.BgColor[1]), float64(p.BgColor[2])}
+					} else {
+						dx := math.Max(0, absLon-stripPhotoHalfLon) * math.Cos(lat)
+						dy := math.Max(0, absLat-stripHalfLat)
+						if stripRingRad > 0 && math.Hypot(dx, dy) <= stripRingRad {
+							px = [3]float64{float64(p.RingColor[0]), float64(p.RingColor[1]), float64(p.RingColor[2])}
+						} else {
+							px = [3]float64{float64(p.BgColor[0]), float64(p.BgColor[1]), float64(p.BgColor[2])}
+						}
 					}
 				} else {
 					px = texel(d)

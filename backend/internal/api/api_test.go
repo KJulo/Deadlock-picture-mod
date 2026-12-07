@@ -136,11 +136,16 @@ func TestWrapBackModes(t *testing.T) {
 func TestStripLayoutAPI(t *testing.T) {
 	var got photo.Params
 	h := newServer(t, fakeBuild(&got))
-	rec := do(h, upload(t, "/api/build", testPhoto(t), `{"layout":"strip","strip_repeat":6,"sticker_deg":30}`))
-	if rec.Code != 200 || got.Layout != "strip" || got.StripRepeat != 6 || got.StickerDeg != 30 {
+	rec := do(h, upload(t, "/api/build", testPhoto(t), `{"layout":"strip","strip_repeat":6,"strip_gap":0.2,"sticker_deg":30}`))
+	if rec.Code != 200 || got.Layout != "strip" || got.StripRepeat != 6 || got.StripGap != 0.2 || got.StickerDeg != 30 {
 		t.Fatalf("status %d, got %+v: %s", rec.Code, got, rec.Body.String())
 	}
-	for _, bad := range []string{`{"layout":"strip","strip_repeat":1}`, `{"layout":"strip","strip_repeat":13}`} {
+	for _, bad := range []string{
+		`{"layout":"strip","strip_repeat":1}`,
+		`{"layout":"strip","strip_repeat":13}`,
+		`{"layout":"strip","strip_gap":-0.1}`,
+		`{"layout":"strip","strip_gap":0.6}`,
+	} {
 		rec := do(h, upload(t, "/api/build", testPhoto(t), bad))
 		if rec.Code != 400 {
 			t.Fatalf("bad %s: status %d", bad, rec.Code)

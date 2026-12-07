@@ -161,6 +161,10 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal, p
             <span class="range-head"><span class="caps">{w.stripRepeat}</span><output id="out-strip_repeat" for="strip_repeat">4×</output></span>
             <input type="range" id="strip_repeat" min="2" max="12" step="1" value="4" />
           </label>
+          <label class="range" id="strip-gap-wrap" hidden>
+            <span class="range-head"><span class="caps">{w.stripGap}</span><output id="out-strip_gap" for="strip_gap">0%</output></span>
+            <input type="range" id="strip_gap" min="0" max="0.5" step="0.02" value="0" />
+          </label>
           <label class="range">
             <span class="range-head"><span class="caps" id="sticker-size-label">{w.stickerSize}</span><output id="out-sticker_deg" for="sticker_deg">40°</output></span>
             <input type="range" id="sticker_deg" min="20" max="45" step="1" value="40" />
@@ -622,6 +626,7 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal, p
       shape: checked('shape'),
       layout: isMedallions() ? 'cube6' : checked('layout'),
       strip_repeat: +$<HTMLInputElement>('strip_repeat').value,
+      strip_gap: +$<HTMLInputElement>('strip_gap').value,
       center: [frame.x, frame.y],
       radius: 0.5 / frame.zoom,
       turn_deg: frame.turn,
@@ -675,26 +680,27 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal, p
   }
   const later = () => { clearTimeout(timer); timer = window.setTimeout(refresh, 250); };
 
-  const naturalStripDeg = (rep: number) => Math.min(90, Math.max(15, Math.round(180 / rep)));
+  const naturalStripDeg = (rep: number, gap: number) => Math.min(90, Math.max(5, Math.round((180 / rep) * (1 - gap))));
   let prevLayout = checked('layout');
   let prevStripRepeat = +$<HTMLInputElement>('strip_repeat').value;
+  let prevStripGap = +$<HTMLInputElement>('strip_gap').value;
   function syncLayout() {
     const layout = checked('layout');
     const wrap = !isMedallions() && layout === 'wrap';
     const strip = !isMedallions() && layout === 'strip';
     // one seal can grow to half the sphere (90°); two seals face each other (180° apart) and stop
     // at 80°, leaving room for their rings; six seals stop at 45° so neighbours never meet;
-    // strip spans 15°..90° (90° = pole-to-pole) and defaults to 1:1 tiles at 180/repeat.
+    // strip spans 5°..90° (90° = pole-to-pole) and defaults to 1:1 tiles at (180/repeat)*(1-gap).
     const single = !isMedallions() && layout === 'single';
     const twice = !isMedallions() && layout === 'twice';
     const size = $<HTMLInputElement>('sticker_deg');
-    const min = strip ? 15 : 20;
+    const min = strip ? 5 : 20;
     const max = single || strip ? 90 : twice ? 80 : 45;
     if (size.min !== String(min)) size.min = String(min);
     if (size.max !== String(max) || (strip && prevLayout !== 'strip' && !restoring)) {
       size.max = String(max);
       if (!restoring) {
-        if (strip) size.value = String(naturalStripDeg(+$<HTMLInputElement>('strip_repeat').value));
+        if (strip) size.value = String(naturalStripDeg(+$<HTMLInputElement>('strip_repeat').value, +$<HTMLInputElement>('strip_gap').value));
         else if (single) size.value = '90';
         else size.value = String(Math.min(+size.value, twice ? max : 40));
       }
@@ -703,6 +709,7 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal, p
     $('layouts').hidden = isMedallions(); // medallions are always the six seals
     $('sticker-opts').hidden = wrap;
     $('strip-repeat-wrap').hidden = !strip;
+    $('strip-gap-wrap').hidden = !strip;
     $('sticker-size-label').textContent = strip ? M.workshop.stripHeight : M.workshop.stickerSize;
     $('ring-colors').hidden = wrap;
     $('back-opts').hidden = !wrap;
@@ -798,17 +805,21 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal, p
     if (isMedallions()) meshDirty = true;
     later();
   });
-  $('strip_repeat').addEventListener('input', () => {
+  function stripControlChanged() {
     const rep = +$<HTMLInputElement>('strip_repeat').value;
+    const gap = +$<HTMLInputElement>('strip_gap').value;
     const size = $<HTMLInputElement>('sticker_deg');
-    if (+size.value === naturalStripDeg(prevStripRepeat)) {
-      size.value = String(naturalStripDeg(rep));
+    if (+size.value === naturalStripDeg(prevStripRepeat, prevStripGap)) {
+      size.value = String(naturalStripDeg(rep, gap));
     }
     prevStripRepeat = rep;
+    prevStripGap = gap;
     syncOutputs();
     drawSeal();
     later();
-  });
+  }
+  $('strip_repeat').addEventListener('input', stripControlChanged);
+  $('strip_gap').addEventListener('input', stripControlChanged);
 
   // --- photo + framing -----------------------------------------------------------------------
   // The seal editor shows what one seal will carry: drag moves the photo, the wheel or a pinch
@@ -866,6 +877,7 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal, p
     $('out-zoom').textContent = `${(+zoomInput.value).toFixed(2)}×`;
     $('out-turn').textContent = `${Math.round(+turnInput.value)}°`;
     $('out-strip_repeat').textContent = `${+$<HTMLInputElement>('strip_repeat').value}×`;
+    $('out-strip_gap').textContent = `${Math.round(+$<HTMLInputElement>('strip_gap').value * 100)}%`;
     $('out-sticker_deg').textContent = `${+$<HTMLInputElement>('sticker_deg').value}°`;
     $('out-ring_deg').textContent = `${+$<HTMLInputElement>('ring_deg').value}°`;
     $('out-relief').textContent = `${Math.round(+$<HTMLInputElement>('relief').value * 100)}%`;
@@ -906,13 +918,18 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal, p
       ctx.drawImage(pic, -frame.x * w, -frame.y * h);
     }
     ctx.restore();
-    // the ring as it will look (hidden for wrap, or strip when pole-to-pole)
+    // the ring as it will look (hidden for wrap, or continuous strip when pole-to-pole)
     const deg = +$<HTMLInputElement>('sticker_deg').value;
-    const ringFrac = isWrap() || (strip && deg >= 90) ? 0 : +$<HTMLInputElement>('ring_deg').value / deg;
+    const hasGap = strip && +$<HTMLInputElement>('strip_gap').value > 0;
+    const ringFrac = isWrap() || (strip && !hasGap && deg >= 90) ? 0 : +$<HTMLInputElement>('ring_deg').value / deg;
     if (ringFrac > 0) {
       const width = (R * ringFrac) / (1 + ringFrac);
       const col = ringCustom ?? checked('ring') ?? '#ebebeb';
-      if (strip) {
+      if (strip && hasGap) {
+        ctx.lineWidth = width;
+        ctx.strokeStyle = col;
+        ctx.strokeRect(width / 2, width / 2, size - width, size - width);
+      } else if (strip) {
         ctx.fillStyle = col;
         ctx.fillRect(0, 0, size, width);
         ctx.fillRect(0, size - width, size, width);
@@ -1098,7 +1115,7 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal, p
   // Every committed change (the full-size re-render after it) records a snapshot of the whole
   // design. Undo and redo swap snapshots; reset goes back to the first one with the current photo.
   type Snapshot = {
-    seals: Seal[]; selected: number; bgRemoved: Blob[]; shape?: string; layout?: string; stripRepeat: string; bg?: string; bgCustom: string | null;
+    seals: Seal[]; selected: number; bgRemoved: Blob[]; shape?: string; layout?: string; stripRepeat: string; stripGap: string; bg?: string; bgCustom: string | null;
     ring?: string; ringCustom: string | null; sticker: string; stickerMin: string; stickerMax: string; ringDeg: string; relief: string;
     text: string; textEnabled: boolean; textColor: string; textAuto: boolean;
     back?: string; contrast: string; saturation: string; roughness: string; bgRoughness: string; metal: string;
@@ -1120,7 +1137,7 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal, p
     const size = $<HTMLInputElement>('sticker_deg');
     return {
       seals: cloneSeals(seals), selected, bgRemoved: [...bgRemoved], shape: checked('shape'), layout: checked('layout'),
-      stripRepeat: $<HTMLInputElement>('strip_repeat').value, bg: checked('bg'),
+      stripRepeat: $<HTMLInputElement>('strip_repeat').value, stripGap: $<HTMLInputElement>('strip_gap').value, bg: checked('bg'),
       bgCustom, ring: checked('ring'), ringCustom, sticker: size.value, stickerMin: size.min, stickerMax: size.max,
       ringDeg: $<HTMLInputElement>('ring_deg').value, relief: $<HTMLInputElement>('relief').value,
       text: $<HTMLInputElement>('engraved-text').value, textEnabled: $<HTMLInputElement>('text-enabled').checked,
@@ -1165,7 +1182,9 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal, p
       const size = $<HTMLInputElement>('sticker_deg');
       size.min = s.stickerMin; size.max = s.stickerMax; size.value = s.sticker;
       $<HTMLInputElement>('strip_repeat').value = s.stripRepeat;
+      $<HTMLInputElement>('strip_gap').value = s.stripGap;
       prevStripRepeat = +s.stripRepeat;
+      prevStripGap = +s.stripGap;
       $<HTMLInputElement>('engraved-text').value = s.text;
       $<HTMLInputElement>('text-enabled').checked = s.textEnabled;
       $<HTMLInputElement>('text-color').value = s.textColor;

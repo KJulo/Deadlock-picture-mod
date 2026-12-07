@@ -45,6 +45,7 @@ func main() {
 		shape       = flag.String("shape", d.Shape, shapeList+" (sphere variant)")
 		layout      = flag.String("layout", d.Layout, "cube6 | twice | wrap | single | strip")
 		stripRepeat = flag.Int("strip-repeat", d.StripRepeat, "horizontal repetitions for strip layout (2..12)")
+		stripGap    = flag.Float64("strip-gap", d.StripGap, "gap fraction between strip repetitions (0..0.5)")
 		cx          = flag.Float64("cx", d.Center[0], "photo point at the sticker centre, X (0..1)")
 		cy          = flag.Float64("cy", d.Center[1], "photo point at the sticker centre, Y (0..1)")
 		radius      = flag.Float64("radius", d.Radius, "photo disc radius (fraction of the shorter side)")
@@ -79,7 +80,7 @@ func main() {
 	p := d
 	p.Shape = *shape
 	p.Variant, p.Layout, p.Center, p.Radius, p.Projection = *variant, *layout, [2]float64{*cx, *cy}, *radius, *projection
-	p.StickerDeg, p.RingDeg, p.Back, p.StripRepeat = *stickerDeg, *ringDeg, *back, *stripRepeat
+	p.StickerDeg, p.RingDeg, p.Back, p.StripRepeat, p.StripGap = *stickerDeg, *ringDeg, *back, *stripRepeat, *stripGap
 	p.ColorAlpha, p.Roughness, p.RotationDeg, p.TurnDeg = *alpha, *rough, *rotate, *turn
 	var err error
 	if p.BgColor, err = hexColor(*bg); err != nil {

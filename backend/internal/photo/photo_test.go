@@ -579,12 +579,51 @@ func TestStripLayout(t *testing.T) {
 		}
 	}
 
-	// Validation rejects out-of-range strip_repeat.
+	// Validation rejects out-of-range strip_repeat and strip_gap.
 	for _, badRep := range []int{0, 1, 13, -4} {
 		bad := DefaultParams()
 		bad.Layout, bad.StripRepeat = "strip", badRep
 		if bad.Validate() == nil {
 			t.Errorf("accepted strip_repeat=%d", badRep)
 		}
+	}
+	for _, badGap := range []float64{-0.01, 0.51, 1.0, math.NaN()} {
+		bad := DefaultParams()
+		bad.Layout, bad.StripGap = "strip", badGap
+		if bad.Validate() == nil {
+			t.Errorf("accepted strip_gap=%v", badGap)
+		}
+	}
+
+	// Gap between repetitions: midpoint between adjacent tiles shows background (and ring next to tile edge).
+	pg := DefaultParams()
+	pg.Layout, pg.StripRepeat, pg.StripGap, pg.StickerDeg, pg.RingDeg = "strip", 4, 0.4, 30, 4
+	pg.RingColor = [3]uint8{220, 210, 200}
+	pg.BgColor = [3]uint8{10, 20, 30}
+	const gsize = 360
+	gtex, err := SphereTextureEquirect(img, pg, gsize)
+	if err != nil {
+		t.Fatalf("strip gap render: %v", err)
+	}
+	midRow := gsize / 2
+	// Tile 0 centre is at lon=0° (col 0): photo (B=40).
+	if c := gtex.NRGBAAt(0, midRow); c.B != 40 {
+		t.Errorf("strip gap tile centre: got %v, want photo (B=40)", c)
+	}
+	// Tile 0 half-width is 45°*(1-0.4) = 27°; ring extends to 31°; gap midpoint is at 45° (col 45).
+	if c := gtex.NRGBAAt(29, midRow); c.R != 220 || c.G != 210 || c.B != 200 {
+		t.Errorf("strip gap side ring at 29°: got %v, want ring", c)
+	}
+	if c := gtex.NRGBAAt(45, midRow); c.R != 10 || c.G != 20 || c.B != 30 {
+		t.Errorf("strip gap midpoint at 45°: got %v, want background", c)
+	}
+	// With ring_deg=0, 29° is immediately background.
+	pg.RingDeg = 0
+	gtexNoRing, err := SphereTextureEquirect(img, pg, gsize)
+	if err != nil {
+		t.Fatalf("strip gap no-ring render: %v", err)
+	}
+	if c := gtexNoRing.NRGBAAt(29, midRow); c.R != 10 || c.G != 20 || c.B != 30 {
+		t.Errorf("strip gap no-ring at 29°: got %v, want background", c)
 	}
 }

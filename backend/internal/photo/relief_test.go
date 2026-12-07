@@ -167,6 +167,8 @@ func TestSplitRoughness(t *testing.T) {
 		{"wrap_mirror", func(p *Params) { p.Layout = "wrap" }, false, false},
 		{"wrap_color", func(p *Params) { p.Layout, p.Back = "wrap", "color" }, true, true},
 		{"strip", func(p *Params) { p.Layout, p.StickerDeg, p.RingDeg = "strip", 40, 5 }, true, true},
+		{"strip_gap", func(p *Params) { p.Layout, p.StripGap, p.StickerDeg, p.RingDeg = "strip", 0.3, 90, 0 }, true, true},
+		{"strip_gap_relief", func(p *Params) { p.Layout, p.StripGap, p.StickerDeg, p.RingDeg, p.Relief = "strip", 0.3, 35, 5, 0.8 }, true, true},
 		{"strip_relief", func(p *Params) { p.Layout, p.StickerDeg, p.RingDeg, p.Relief = "strip", 40, 5, 0.8 }, true, true},
 		{"strip_full", func(p *Params) { p.Layout, p.StickerDeg = "strip", 90 }, false, false},
 	}
@@ -211,22 +213,24 @@ func TestSplitRoughness(t *testing.T) {
 }
 
 func TestStripRelief(t *testing.T) {
-	p := DefaultParams()
-	p.Layout, p.StripRepeat, p.StickerDeg, p.RingDeg, p.Relief = "strip", 4, 40, 8, 1
-	n, ao, err := ReliefTextures(p, 256)
-	if err != nil {
-		t.Fatal(err)
-	}
-	tilted, shaded := 0, 0
-	for i := 0; i < len(n.Pix); i += 4 {
-		if n.Pix[i] != 128 || n.Pix[i+1] != 128 {
-			tilted++
+	for _, gap := range []float64{0, 0.3} {
+		p := DefaultParams()
+		p.Layout, p.StripRepeat, p.StripGap, p.StickerDeg, p.RingDeg, p.Relief = "strip", 4, gap, 40, 8, 1
+		n, ao, err := ReliefTextures(p, 256)
+		if err != nil {
+			t.Fatal(err)
 		}
-		if ao.Pix[i] < 255 {
-			shaded++
+		tilted, shaded := 0, 0
+		for i := 0; i < len(n.Pix); i += 4 {
+			if n.Pix[i] != 128 || n.Pix[i+1] != 128 {
+				tilted++
+			}
+			if ao.Pix[i] < 255 {
+				shaded++
+			}
 		}
-	}
-	if tilted == 0 || shaded == 0 {
-		t.Fatalf("strip relief produced tilted=%d shaded=%d", tilted, shaded)
+		if tilted == 0 || shaded == 0 {
+			t.Fatalf("strip relief (gap=%v) produced tilted=%d shaded=%d", gap, tilted, shaded)
+		}
 	}
 }

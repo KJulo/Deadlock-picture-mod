@@ -26,6 +26,9 @@ func ReliefTextures(p Params, size int) (*image.NRGBA, *image.NRGBA, error) {
 	split := rough != bgRough
 	inner := p.StickerDeg * math.Pi / 180
 	width := p.RingDeg * math.Pi / 180
+	stripHalfLon := math.Pi / float64(p.StripRepeat)
+	stripPeriod := 2 * stripHalfLon
+	stripPhotoHalfLon := stripHalfLon * (1 - p.StripGap)
 	doRelief := p.Relief != 0 && width != 0 && (len(stickers) > 0 || p.Layout == "strip")
 	sealOwns := sealOwnership(p, stickers)
 	shape, _ := mesh.ShapeByName(p.Shape)
@@ -89,20 +92,46 @@ func ReliefTextures(p Params, size int) (*image.NRGBA, *image.NRGBA, error) {
 				var q float64
 				var grad mesh.Vec3
 				if p.Layout == "strip" {
+					lon := math.Atan2(d[1], d[0])
+					localLon := math.Remainder(lon, stripPeriod)
+					absLon := math.Abs(localLon)
 					lat := math.Asin(math.Max(-1, math.Min(1, d[2])))
-					q = (math.Abs(lat) - inner) / width
+					absLat := math.Abs(lat)
+					if absLon <= stripPhotoHalfLon && absLat <= inner {
+						continue
+					}
+					dx := math.Max(0, absLon-stripPhotoHalfLon) * math.Cos(lat)
+					dy := math.Max(0, absLat-inner)
+					dist := math.Hypot(dx, dy)
+					q = dist / width
 					if q <= 0 || q >= 1 {
 						continue
 					}
-					pole := mesh.Vec3{0, 0, 1}
-					if lat < 0 {
-						pole = mesh.Vec3{0, 0, -1}
+					var g mesh.Vec3
+					if dx > 0 {
+						horiz := math.Hypot(d[0], d[1])
+						if horiz > 1e-9 {
+							eLon := mesh.Vec3{-d[1] / horiz, d[0] / horiz, 0}
+							if localLon < 0 {
+								eLon = eLon.Scale(-1)
+							}
+							g = g.Add(eLon.Scale(dx / dist))
+						}
 					}
-					proj := pole.Sub(d.Scale(d.Dot(pole)))
-					if proj.Dot(proj) <= 1e-18 {
+					if dy > 0 {
+						pole := mesh.Vec3{0, 0, 1}
+						if lat < 0 {
+							pole = mesh.Vec3{0, 0, -1}
+						}
+						proj := pole.Sub(d.Scale(d.Dot(pole)))
+						if proj.Dot(proj) > 1e-18 {
+							g = g.Add(proj.Normalize().Scale(dy / dist))
+						}
+					}
+					if g.Dot(g) <= 1e-18 {
 						continue
 					}
-					grad = proj.Normalize()
+					grad = g.Normalize()
 				} else {
 					c := mesh.Vec3(stickers[nearestSticker(vec(d), stickers)].centre)
 					best := d.Dot(c)
@@ -138,9 +167,24 @@ func sealOwnership(p Params, stickers []sticker) func(d vec) bool {
 		return func(d vec) bool { return p.Back != "color" || d[0] >= 0 }
 	}
 	if p.Layout == "strip" {
-		limit := (p.StickerDeg + p.RingDeg) * math.Pi / 180
+		halfLon := math.Pi / float64(p.StripRepeat)
+		period := 2 * halfLon
+		photoHalfLon := halfLon * (1 - p.StripGap)
+		halfLat := p.StickerDeg * math.Pi / 180
+		ringRad := p.RingDeg * math.Pi / 180
 		return func(d vec) bool {
-			return math.Abs(math.Asin(math.Max(-1, math.Min(1, d[2])))) <= limit
+			absLon := math.Abs(math.Remainder(math.Atan2(d[1], d[0]), period))
+			lat := math.Asin(math.Max(-1, math.Min(1, d[2])))
+			absLat := math.Abs(lat)
+			if absLon <= photoHalfLon && absLat <= halfLat {
+				return true
+			}
+			if ringRad <= 0 {
+				return false
+			}
+			dx := math.Max(0, absLon-photoHalfLon) * math.Cos(lat)
+			dy := math.Max(0, absLat-halfLat)
+			return math.Hypot(dx, dy) <= ringRad
 		}
 	}
 	limit := (p.StickerDeg + p.RingDeg) * math.Pi / 180
