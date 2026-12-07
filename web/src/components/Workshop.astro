@@ -119,6 +119,10 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal, p
               <button type="button" class="tool" id="turn-right" title={w.turnRight} aria-label={w.turnRight}>↻</button>
               <button type="button" class="tool wide" id="frame-reset">{w.reset}</button>
             </div>
+            <div class="bg-remove-row">
+              <button type="button" class="tool" id="bg-remove" aria-pressed="false" title={w.removeBgNote}>{w.removeBg}</button>
+              <span class="hint bg-remove-status" id="bg-remove-status" role="status" aria-live="polite" hidden></span>
+            </div>
           </div>
         </div>
       </li>
@@ -286,6 +290,7 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal, p
   import { createApi } from '../lib/preview/api.js';
   import { FINISHES, matchFinish } from '../lib/finishes.js';
   import { extractPalette, autoColors } from '../lib/palette.js';
+  import { createBgRemover, classifyBgError } from '../lib/bgremove.js';
 
   // Localized strings, rendered into the section by the server (see `messages` above).
   const M: { workshop: Record<string, string>; status: Record<string, string>; errors: Record<string, string> } =
@@ -382,7 +387,7 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal, p
     seals.forEach((s,i) => {
       const button = document.createElement('button'); button.type = 'button'; button.className = 'seal-choice';
       button.setAttribute('aria-label', `${M.workshop.sealName} ${i+1}`); button.setAttribute('aria-pressed', String(i === selected));
-      const img = document.createElement('img'); const url = URL.createObjectURL(s.file); img.src = url; img.onload = () => URL.revokeObjectURL(url); img.alt = ''; button.append(img, document.createTextNode(String(i+1)));
+      const img = document.createElement('img'); const url = URL.createObjectURL(displayBlob(s.file)); img.src = url; img.onload = () => URL.revokeObjectURL(url); img.alt = ''; if (bgRemoved.has(s.file)) img.style.backgroundColor = currentBgHex(); button.append(img, document.createTextNode(String(i+1)));
       button.onclick = () => selectSeal(i); list.append(button);
     });
     const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'tool'; remove.textContent = '×'; remove.title = M.workshop.deleteSeal; remove.setAttribute('aria-label', M.workshop.deleteSeal); remove.disabled = seals.length <= 1 || isMedallions();
@@ -394,7 +399,7 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal, p
     photo = s.file; Object.assign(frame,s.frame); zoomInput.value = String(frame.zoom); turnInput.value = String(frame.turn);
     syncOutputs(); syncModPlaceholder();
     clearPhotoPalette();
-    if (pic.src) URL.revokeObjectURL(pic.src); pic.onload = photoLoaded; pic.src = URL.createObjectURL(photo); renderSeals();
+    loadPic(photo); syncBgRemoveUi(); if (!bgBusy) setBgStatus(''); renderSeals();
   }
   $('add-seal').addEventListener('click', () => {
     if (!photo || seals.length >= 32) return;
@@ -515,6 +520,80 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal, p
     $('bg-custom').parentElement?.classList.toggle('on', bgCustom !== null);
     $('ring-custom').parentElement?.classList.toggle('on', ringCustom !== null);
   };
+  const currentBgHex = () => bgCustom ?? checked('bg') ?? '#18788c';
+
+  // --- client-side background removal (lazy-loaded on click; photo stays local) --------------
+  const bgRemover = createBgRemover();
+  let bgRemoved = new Set<Blob>();
+  let bgBusy = false;
+  const isBgRemoved = (b: Blob | null) => !!b && bgRemoved.has(b);
+  const displayBlob = (b: Blob) => (bgRemoved.has(b) ? bgRemover.getCachedCutout(b) ?? b : b);
+  const effectiveBlob = (b: Blob) => (bgRemoved.has(b) ? bgRemover.composite(b, currentBgHex()) : Promise.resolve(b));
+  const setBgStatus = (text = '', error = false) => {
+    const el = $('bg-remove-status');
+    el.textContent = text;
+    el.classList.toggle('error', error);
+    el.hidden = !text;
+  };
+  function syncBgRemoveUi() {
+    const btn = $<HTMLButtonElement>('bg-remove');
+    btn.disabled = bgBusy || !photo;
+    btn.setAttribute('aria-busy', String(bgBusy));
+    btn.setAttribute('aria-pressed', String(isBgRemoved(photo)));
+  }
+  function loadPic(blob: Blob) {
+    if (pic.src) URL.revokeObjectURL(pic.src);
+    pic.onload = photoLoaded; // drawSeal + palette (the cutout's transparent pixels are ignored)
+    pic.src = URL.createObjectURL(displayBlob(blob));
+  }
+  $('bg-remove').addEventListener('click', async () => {
+    if (!photo || bgBusy) return;
+    const target = photo;
+    if (bgRemoved.has(target)) {
+      bgRemoved.delete(target);
+      setBgStatus('');
+      syncBgRemoveUi();
+      loadPic(target);
+      renderSeals();
+      refresh();
+      return;
+    }
+    if (bgRemover.getCachedCutout(target)) {
+      bgRemoved.add(target);
+      setBgStatus('');
+      syncBgRemoveUi();
+      loadPic(target);
+      renderSeals();
+      refresh();
+      return;
+    }
+    bgBusy = true;
+    syncBgRemoveUi();
+    setBgStatus(msg('bgDownloading'));
+    try {
+      await bgRemover.getCutout(target, {
+        onProgress: ({ phase, percent }: { phase: string; percent: number | null }) => {
+          if (phase === 'download') {
+            setBgStatus(percent !== null ? msg('bgDownloadingPct', { pct: percent }) : msg('bgDownloading'));
+          } else {
+            setBgStatus(msg('bgRemoving'));
+          }
+        },
+      });
+      setBgStatus('');
+      if (photo === target || seals.some((s) => s.file === target)) {
+        bgRemoved.add(target);
+        if (photo === target) loadPic(target);
+        renderSeals();
+        refresh();
+      }
+    } catch (e: any) {
+      setBgStatus(msg(classifyBgError(e)), true);
+    } finally {
+      bgBusy = false;
+      syncBgRemoveUi();
+    }
+  });
 
   function defaultModSlug() {
     const shape = sanitizeSlug(checked('shape') ?? 'sphere') || 'sphere';
@@ -564,7 +643,9 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal, p
     const needMesh = meshDirty;
     status(msg('rendering'));
     try {
-      const files = await Promise.all(rawFiles.map(previewBlob));
+      const resolved = await Promise.all(rawFiles.map(effectiveBlob));
+      if (request.signal.aborted) return;
+      const files = await Promise.all(resolved.map(previewBlob));
       if (request.signal.aborted) return;
       const [color, normal, nextMesh] = await Promise.all([
         api.texture(files, values, size, request.signal),
@@ -644,7 +725,7 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal, p
   document.querySelectorAll('input[name="layout"]').forEach((el) =>
     el.addEventListener('change', () => { resetSeals(); syncLayout(); later(); }));
   document.querySelectorAll('input[name="bg"]').forEach((el) =>
-    el.addEventListener('change', () => { bgCustom = null; syncCustomSwatches(); later(); }));
+    el.addEventListener('change', () => { bgCustom = null; syncCustomSwatches(); if (bgRemoved.size) { drawSeal(); renderSeals(); } later(); }));
   document.querySelectorAll('input[name="ring"]').forEach((el) =>
     el.addEventListener('change', () => { ringCustom = null; syncCustomSwatches(); drawSeal(); later(); }));
   document.querySelectorAll('input[name="back"]').forEach((el) => el.addEventListener('change', later));
@@ -652,6 +733,7 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal, p
     bgCustom = (e.target as HTMLInputElement).value;
     document.querySelectorAll<HTMLInputElement>('input[name="bg"]').forEach((r) => (r.checked = false));
     syncCustomSwatches();
+    if (bgRemoved.size) { drawSeal(); renderSeals(); }
     later();
   });
   $<HTMLInputElement>('ring-custom').addEventListener('input', (e) => {
@@ -759,6 +841,7 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal, p
   syncOutputs();
   syncFinish();
   syncModPlaceholder();
+  syncBgRemoveUi();
 
   function drawSeal() {
     const dpr = devicePixelRatio || 1;
@@ -772,7 +855,7 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal, p
     ctx.beginPath();
     ctx.arc(R, R, R, 0, 2 * Math.PI);
     ctx.clip();
-    ctx.fillStyle = '#0e1719';
+    ctx.fillStyle = isBgRemoved(photo) ? currentBgHex() : '#0e1719';
     ctx.fillRect(0, 0, size, size);
     if (pic.naturalWidth) {
       const w = pic.naturalWidth, h = pic.naturalHeight;
@@ -895,9 +978,9 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal, p
     syncOutputs();
     syncModPlaceholder();
     clearPhotoPalette();
-    if (pic.src) URL.revokeObjectURL(pic.src);
-    pic.onload = photoLoaded;
-    pic.src = URL.createObjectURL(file);
+    loadPic(file);
+    syncBgRemoveUi();
+    if (!bgBusy) setBgStatus('');
     if (!seals.length) {
       resetSeals();
     } else if (applyAll) {
@@ -968,7 +1051,7 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal, p
   // Every committed change (the full-size re-render after it) records a snapshot of the whole
   // design. Undo and redo swap snapshots; reset goes back to the first one with the current photo.
   type Snapshot = {
-    seals: Seal[]; selected: number; shape?: string; layout?: string; bg?: string; bgCustom: string | null;
+    seals: Seal[]; selected: number; bgRemoved: Blob[]; shape?: string; layout?: string; bg?: string; bgCustom: string | null;
     ring?: string; ringCustom: string | null; sticker: string; stickerMax: string; ringDeg: string; relief: string;
     text: string; textEnabled: boolean; textColor: string; textAuto: boolean;
     back?: string; contrast: string; saturation: string; roughness: string; bgRoughness: string; metal: string;
@@ -984,12 +1067,12 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal, p
     return id;
   };
   // what counts as a change (the selected seal alone does not)
-  const keyOf = (s: Snapshot) => JSON.stringify({ ...s, selected: 0, seals: s.seals.map(x => [x.dir, fileId(x.file), x.frame]) });
+  const keyOf = (s: Snapshot) => JSON.stringify({ ...s, selected: 0, bgRemoved: s.bgRemoved.map(fileId).sort((a, b) => a - b), seals: s.seals.map(x => [x.dir, fileId(x.file), x.frame]) });
 
   function take(): Snapshot {
     const size = $<HTMLInputElement>('sticker_deg');
     return {
-      seals: cloneSeals(seals), selected, shape: checked('shape'), layout: checked('layout'), bg: checked('bg'),
+      seals: cloneSeals(seals), selected, bgRemoved: [...bgRemoved], shape: checked('shape'), layout: checked('layout'), bg: checked('bg'),
       bgCustom, ring: checked('ring'), ringCustom, sticker: size.value, stickerMax: size.max,
       ringDeg: $<HTMLInputElement>('ring_deg').value, relief: $<HTMLInputElement>('relief').value,
       text: $<HTMLInputElement>('engraved-text').value, textEnabled: $<HTMLInputElement>('text-enabled').checked,
@@ -1048,6 +1131,7 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal, p
       wasSplit = splitRough();
       syncViewerUniforms();
       wasMedallions = isMedallions();
+      bgRemoved = new Set(s.bgRemoved);
       seals = cloneSeals(s.seals);
       syncLayout();
       selectSeal(Math.min(s.selected, seals.length - 1));
@@ -1108,7 +1192,8 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal, p
     status(msg('forging'));
     try {
       const slug = modSlug();
-      const blob = await api.build(isWrap() ? [photo] : uniquePhotos(), params());
+      const files = await Promise.all((isWrap() ? [photo] : uniquePhotos()).map(effectiveBlob));
+      const blob = await api.build(files, params());
       const a = Object.assign(document.createElement('a'), {
         href: URL.createObjectURL(blob), download: `${slug}.vpk`,
       });
@@ -1250,6 +1335,9 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal, p
   .seal-edit:active { cursor: grabbing; }
   .frame-tools { display: grid; gap: 12px; }
   .frame-buttons { display: flex; gap: 8px; }
+  .bg-remove-row { display: grid; gap: 6px; justify-items: start; }
+  .bg-remove-status { font-size: 0.88rem; }
+  .bg-remove-status.error { color: var(--danger); }
   .tool {
     min-width: 40px; height: 38px; padding: 0 12px; cursor: pointer;
     font: 600 1.05rem var(--font-caps); letter-spacing: 0.04em; text-transform: uppercase;
@@ -1257,6 +1345,7 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal, p
     transition: border-color 0.2s, color 0.2s, background 0.2s;
   }
   .tool:hover:not(:disabled) { border-color: var(--gold); color: var(--gold-bright); }
+  .tool[aria-pressed="true"] { border-color: var(--gold); color: var(--gold-bright); background: rgba(196, 156, 71, 0.14); }
   .tool:disabled { opacity: 0.4; cursor: not-allowed; }
   #turn-left, #turn-right { font-family: var(--font-body); font-size: 1.15rem; }
   @media (max-width: 520px) { .framing { grid-template-columns: 1fr; justify-items: center; } .seal-edit { max-width: 220px; } .frame-tools { width: 100%; } }
