@@ -52,7 +52,11 @@ def steam_state(get=None) -> dict:
         state["timeupdated"] = public.get("timeupdated")
     except Exception as e:  # noqa: BLE001 - the news fallback still works
         print(f"steamcmd.net: {e!r}", file=sys.stderr)
-    news = get(NEWS_URL)["appnews"]["newsitems"]
+    try:
+        news = get(NEWS_URL)["appnews"]["newsitems"]
+    except Exception as e:  # noqa: BLE001 - a public build id is sufficient
+        print(f"Steam news: {e!r}", file=sys.stderr)
+        news = []
     patches = [n for n in news if "patchnotes" in n.get("tags", [])] or news
     if patches:
         latest = max(patches, key=lambda n: n.get("date", 0))
@@ -65,18 +69,26 @@ def steam_state(get=None) -> dict:
 
 
 def build_key(state: dict) -> str:
-    """Identity of a build: the Steam build id if known, else the patch notes post id."""
+    """Identify both update signals so a new patch is not hidden by an unchanged build id."""
+    parts = []
     if state.get("buildid"):
-        return f"build-{state['buildid']}"
-    return f"patch-{state.get('patch_gid')}"
+        parts.append(f"build-{state['buildid']}")
+    if state.get("patch_gid"):
+        parts.append(f"patch-{state['patch_gid']}")
+    return "-".join(parts)
 
 
 def build_changed(tracked: dict, current: dict) -> bool:
     """True when the game moved past the tracked build. Each signal is compared only when both
     sides have it, so gaining or losing the build id does not by itself count as an update."""
+    comparable = False
     for k in ("buildid", "patch_gid"):
         if tracked.get(k) and current.get(k) and str(tracked[k]) != str(current[k]):
             return True
+        if tracked.get(k) and current.get(k):
+            comparable = True
+    if not comparable:
+        raise RuntimeError("No common Steam signal to compare with the tracked build")
     return False
 
 
@@ -106,7 +118,7 @@ may have changed them. Checklist:
 def cmd_steam(a) -> int:
     tracked = json.loads(a.tracked.read_text()) if a.tracked.exists() else {}
     current = steam_state()
-    changed = build_changed(tracked, current) or not tracked
+    changed = not tracked or build_changed(tracked, current)
     print(json.dumps({"tracked": tracked, "current": current, "changed": changed}, indent=2))
     if a.write:
         a.tracked.write_text(json.dumps(current, indent=2) + "\n")
@@ -166,6 +178,8 @@ def report(results: list[FileCheck]) -> str:
     if bad:
         lines.append(f"\n{len(bad)} file(s) differ: a Deadlock update touched the base files. "
                      "Run `make fetch` and `make test` before trusting the mod.")
+    elif any(r.status == "unpinned" for r in results):
+        lines.append("\nSome installed game files could not be verified.")
     else:
         lines.append("\nThe installed game files match the expected ones.")
     return "\n".join(lines)

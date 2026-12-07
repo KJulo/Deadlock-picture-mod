@@ -39,7 +39,7 @@ jobs:
             gh issue create --title "Deadlock updated: re-check the base files" \
               --label deadlock-update --body-file "$RUNNER_TEMP/issue.md"
           elif gh issue view "$num" --json body,comments --jq '[.body, .comments[].body] | join("\n")' \
-              | grep -qF "deadlock-build:$KEY -->"; then
+              | grep -F "deadlock-build:$KEY -->" >/dev/null; then
             echo "issue #$num already reports $KEY"
           else
             gh issue comment "$num" --body-file "$RUNNER_TEMP/issue.md"

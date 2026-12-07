@@ -40,11 +40,27 @@ def test_steam_state_falls_back_to_latest_patch_notes():
 def test_steam_state_uses_build_id_when_public():
     s = du.steam_state(fake_get(STEAMCMD_BUILD))
     assert (s["buildid"], s["timeupdated"]) == ("20123456", "1796052223")
-    assert du.build_key(s) == "build-20123456"
+    assert du.build_key(s) == "build-20123456-patch-222"
 
 
 def test_steam_state_survives_steamcmd_outage():
     assert du.steam_state(fake_get(OSError("down")))["patch_gid"] == "222"
+
+
+def test_steam_state_survives_news_outage_with_build_id():
+    def get(url):
+        if url == du.STEAMCMD_URL:
+            return STEAMCMD_BUILD
+        raise OSError("news unavailable")
+
+    assert du.steam_state(get)["buildid"] == "20123456"
+    with pytest.raises(RuntimeError, match="neither"):
+        du.steam_state(lambda url: STEAMCMD_TOKEN if url == du.STEAMCMD_URL else {})
+
+
+def test_build_changed_rejects_incomparable_signals():
+    with pytest.raises(RuntimeError, match="No common Steam signal"):
+        du.build_changed({"patch_gid": "1"}, {"buildid": "2"})
 
 
 @pytest.mark.parametrize("tracked, current, changed", [
@@ -103,3 +119,9 @@ def test_compare_hashes():
 
 def test_report_all_ok():
     assert "match" in du.report(du.compare_hashes([("m", "aa", None)], {"m": "aa"}))
+
+
+def test_report_unpinned_is_not_a_verified_match():
+    text = du.report(du.compare_hashes([("m", None, None)], {"m": "aa"}))
+    assert "could not be verified" in text
+    assert "match the expected" not in text
