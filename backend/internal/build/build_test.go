@@ -316,3 +316,50 @@ func TestModPhotosSyntheticZeroAndNonZeroRelief(t *testing.T) {
 		t.Fatalf("VPK: %v", err)
 	}
 }
+
+func TestModPhotosSplitRoughness(t *testing.T) {
+	const size, mips = 64, 5
+	tpl := syntheticTemplates(size, mips)
+	photoBytes := syntheticPNG(t, 16, 16)
+
+	base := photo.DefaultParams()
+	base.Roughness = 0.2
+	same := 0.2
+	base.BgRoughness = &same
+	uniform, err := ModPhotos(tpl, [][]byte{photoBytes}, base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	constant, err := ModFromTexture(tpl, uniform.Texture, Geometry(base), 0.2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(uniform.Files[templates.NormalRough.GamePath], constant.Files[templates.NormalRough.GamePath]) {
+		t.Error("equal roughness: expected the constant normal/roughness fast path")
+	}
+
+	split := base
+	bg := 0.9
+	split.BgRoughness = &bg
+	got, err := ModPhotos(tpl, [][]byte{photoBytes}, split)
+	if err != nil {
+		t.Fatal(err)
+	}
+	normalImg, _, err := photo.ReliefTextures(split, size)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := vtex.RebuildBC7(tpl.NormalRough, normalImg, bc7.Linear)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got.Files[templates.NormalRough.GamePath], want) {
+		t.Error("split roughness: normal/roughness differs from RebuildBC7(ReliefTextures)")
+	}
+	if !bytes.Equal(got.Files[templates.AO.GamePath], constant.Files[templates.AO.GamePath]) {
+		t.Error("split roughness without relief: AO should stay the constant white texture")
+	}
+	if !bytes.Equal(got.Files[templates.Color.GamePath], uniform.Files[templates.Color.GamePath]) {
+		t.Error("split roughness: colour texture changed")
+	}
+}

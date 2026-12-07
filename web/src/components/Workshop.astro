@@ -1,5 +1,6 @@
 ---
 import { useDict } from '../i18n/ui';
+import { FINISH_NAMES } from '../lib/finishes.js';
 
 const t = useDict(Astro.currentLocale);
 const w = t.workshop;
@@ -13,6 +14,7 @@ const backgrounds = [
 const rings = [[sw.bone, '#ebebeb'], [sw.brass, '#c9a45c'], [sw.onyx, '#141414'], [sw.soul, '#29ffc9']];
 const layouts = (['cube6', 'twice', 'wrap', 'single'] as const).map((value) => ({ value, ...w.layouts[value] }));
 const backModes = (['mirror', 'flip', 'color'] as const).map((value) => ({ value, ...w.backModes[value] }));
+const finishes = FINISH_NAMES.map((value) => ({ value, ...w.finishes[value] }));
 // 3D shapes (backend mesh.ShapeNames). Each shape picks its own texture layout.
 const shapeIcons = {
   sphere: '<circle cx="24" cy="24" r="18"/>',
@@ -194,6 +196,22 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
           </label>
         </fieldset>
 
+        <fieldset class="finish-opts" id="finish">
+          <legend class="caps">{w.finish}</legend>
+          <div class="finish-row">
+            {finishes.map((f) => (
+              <label class="back-opt" title={f.note}>
+                <input type="radio" name="finish" value={f.value} />
+                <span>{f.name}</span>
+              </label>
+            ))}
+            <label class="back-opt" id="finish-custom" title={w.finishes.custom.note} hidden>
+              <input type="radio" name="finish" value="custom" checked />
+              <span>{w.finishes.custom.name}</span>
+            </label>
+          </div>
+        </fieldset>
+
         <details class="advanced" id="advanced">
           <summary class="caps">{w.advanced}</summary>
           <div class="advanced-body">
@@ -220,6 +238,15 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
               <label class="range">
                 <span class="range-head"><span class="caps">{w.roughness}</span><output id="out-roughness" for="roughness">0.69</output></span>
                 <input type="range" id="roughness" min="0" max="1" step="0.01" value="0.69" />
+              </label>
+              <label class="range">
+                <span class="range-head"><span class="caps">{w.bgRoughness}</span><output id="out-bg_roughness" for="bg_roughness">0.69</output></span>
+                <input type="range" id="bg_roughness" min="0" max="1" step="0.01" value="0.69" />
+              </label>
+              <label class="range">
+                <span class="range-head"><span class="caps">{w.metal}</span><output id="out-metal" for="metal">0%</output></span>
+                <!-- metal = 1 - color_alpha; capped at 0.9 because color_alpha 0 renders black in game -->
+                <input type="range" id="metal" min="0" max="0.9" step="0.01" value="0" />
               </label>
             </div>
           </div>
@@ -248,6 +275,7 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
 
 <script>
   import { createApi } from '../lib/preview/api.js';
+  import { FINISHES, matchFinish } from '../lib/finishes.js';
 
   // Localized strings, rendered into the section by the server (see `messages` above).
   const M: { workshop: Record<string, string>; status: Record<string, string>; errors: Record<string, string> } =
@@ -381,10 +409,25 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
 
   // --- viewer --------------------------------------------------------------------------------
   let initializing = false;
+  // --- material finish -----------------------------------------------------------------------
+  // The finish chips set the three advanced sliders; moving a slider shows "custom" instead.
+  const num = (id: string) => +$<HTMLInputElement>(id).value;
+  const colorAlpha = () => Math.round((1 - num('metal')) * 100) / 100;
+  // roughness is stored as a byte, so equal bytes mean one constant roughness map
+  const splitRough = () => Math.round(num('roughness') * 255) !== Math.round(num('bg_roughness') * 255);
+  function syncFinish() {
+    const name = matchFinish(num('roughness'), num('bg_roughness'), colorAlpha());
+    $('finish-custom').hidden = name !== 'custom';
+    document.querySelectorAll<HTMLInputElement>('input[name="finish"]').forEach((r) => (r.checked = r.value === name));
+  }
+  // uRoughSplit: whether the loaded normal map's B channel holds the per-region roughness
+  let normalHasSplit = false;
   function syncViewerUniforms() {
-    if (viewer?.material?.uniforms?.uRoughness) {
-      viewer.material.uniforms.uRoughness.value = +$<HTMLInputElement>('roughness').value;
-    }
+    const u = viewer?.material?.uniforms;
+    if (!u?.uRoughness) return;
+    u.uRoughness.value = num('roughness');
+    if (u.uMetal) u.uMetal.value = num('metal');
+    if (u.uRoughSplit) u.uRoughSplit.value = normalHasSplit && splitRough() ? 1 : 0;
   }
   async function init() {
     if (initializing || viewer) return;
@@ -492,6 +535,8 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
       contrast: +$<HTMLInputElement>('contrast').value,
       saturation: +$<HTMLInputElement>('saturation').value,
       roughness: +$<HTMLInputElement>('roughness').value,
+      bg_roughness: +$<HTMLInputElement>('bg_roughness').value,
+      color_alpha: colorAlpha(),
     };
   }
 
@@ -510,7 +555,7 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
       if (request.signal.aborted) return;
       const [color, normal, nextMesh] = await Promise.all([
         api.texture(files, values, size, request.signal),
-        values.relief > 0 ? api.normal(files, values, size, request.signal) : Promise.resolve(null),
+        values.relief > 0 || splitRough() ? api.normal(files, values, size, request.signal) : Promise.resolve(null),
         needMesh ? api.mesh(lod(), values.shape ?? 'sphere', capDeg(), request.signal) : Promise.resolve(null),
       ]);
       if (request.signal.aborted) return;
@@ -518,6 +563,8 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
       if (request.signal.aborted) return;
       if (nextMesh) { viewer.setMesh(nextMesh); meshDirty = false; }
       await viewer.setNormalBlob(normal);
+      normalHasSplit = !!normal && splitRough();
+      syncViewerUniforms();
       status('');
     } catch (e: any) {
       if (e.name !== 'AbortError') status(errorText(e), true);
@@ -605,11 +652,26 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
     syncOutputs();
     later();
   });
-  $('roughness').addEventListener('input', () => {
+  // Roughness and metal are uniforms in the preview; the texture is only re-rendered when seals
+  // and background differ in roughness (the per-region map comes from the API's normal map).
+  let wasSplit = false;
+  function materialChanged() {
     syncOutputs();
+    syncFinish();
     syncViewerUniforms();
-    if (!restoring) scheduleCheckpoint();
-  });
+    if (splitRough() || wasSplit) later();
+    else if (!restoring) scheduleCheckpoint();
+    wasSplit = splitRough();
+  }
+  for (const id of ['roughness', 'bg_roughness', 'metal']) $(id).addEventListener('input', materialChanged);
+  document.querySelectorAll<HTMLInputElement>('input[name="finish"]').forEach((el) => el.addEventListener('change', () => {
+    const f = FINISHES[el.value as keyof typeof FINISHES];
+    if (!f) return;
+    $<HTMLInputElement>('roughness').value = String(f.roughness);
+    $<HTMLInputElement>('bg_roughness').value = String(f.bgRoughness);
+    $<HTMLInputElement>('metal').value = String(Math.round((1 - f.colorAlpha) * 100) / 100);
+    materialChanged();
+  }));
   for (const id of ['sticker_deg', 'ring_deg']) $(id).addEventListener('input', () => {
     syncOutputs();
     if (isMedallions()) meshDirty = true;
@@ -633,8 +695,11 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
     $('out-contrast').textContent = (+$<HTMLInputElement>('contrast').value).toFixed(2);
     $('out-saturation').textContent = (+$<HTMLInputElement>('saturation').value).toFixed(2);
     $('out-roughness').textContent = (+$<HTMLInputElement>('roughness').value).toFixed(2);
+    $('out-bg_roughness').textContent = (+$<HTMLInputElement>('bg_roughness').value).toFixed(2);
+    $('out-metal').textContent = `${Math.round(+$<HTMLInputElement>('metal').value * 100)}%`;
   }
   syncOutputs();
+  syncFinish();
   syncModPlaceholder();
 
   function drawSeal() {
@@ -846,7 +911,7 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
   type Snapshot = {
     seals: Seal[]; selected: number; shape?: string; layout?: string; bg?: string; bgCustom: string | null;
     ring?: string; ringCustom: string | null; sticker: string; stickerMax: string; ringDeg: string; relief: string;
-    back?: string; contrast: string; saturation: string; roughness: string;
+    back?: string; contrast: string; saturation: string; roughness: string; bgRoughness: string; metal: string;
   };
   const undoStack: Snapshot[] = [], redoStack: Snapshot[] = [];
   let current: Snapshot | null = null, initial: Snapshot | null = null, restoring = false, historyTimer = 0;
@@ -869,6 +934,7 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
       ringDeg: $<HTMLInputElement>('ring_deg').value, relief: $<HTMLInputElement>('relief').value,
       back: checked('back'), contrast: $<HTMLInputElement>('contrast').value,
       saturation: $<HTMLInputElement>('saturation').value, roughness: $<HTMLInputElement>('roughness').value,
+      bgRoughness: $<HTMLInputElement>('bg_roughness').value, metal: $<HTMLInputElement>('metal').value,
     };
   }
   function syncHistoryButtons() {
@@ -910,6 +976,10 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
       $<HTMLInputElement>('contrast').value = s.contrast;
       $<HTMLInputElement>('saturation').value = s.saturation;
       $<HTMLInputElement>('roughness').value = s.roughness;
+      $<HTMLInputElement>('bg_roughness').value = s.bgRoughness;
+      $<HTMLInputElement>('metal').value = s.metal;
+      syncFinish();
+      wasSplit = splitRough();
       syncViewerUniforms();
       wasMedallions = isMedallions();
       seals = cloneSeals(s.seals);
@@ -1197,7 +1267,10 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
   .advanced summary:hover { color: var(--gold-bright); }
   .advanced-body { padding: 14px; display: grid; gap: 16px; }
   .advanced-sliders { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
-  .back-opts { border: 0; margin: 0; padding: 0; }
+  .back-opts, .finish-opts { border: 0; margin: 0; padding: 0; }
+  .finish-opts { margin-top: 14px; }
+  .finish-opts legend { margin-bottom: 8px; color: var(--cream-2); }
+  .finish-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: 6px; }
   .back-opts legend { margin-bottom: 8px; color: var(--cream-2); }
   .back-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
   .back-opt {

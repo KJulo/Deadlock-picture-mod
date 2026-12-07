@@ -73,9 +73,10 @@ type Params struct {
 	RingDeg     float64    `json:"ring_deg"`    // ring width around stickers (0 = none)
 	RingColor   [3]uint8   `json:"ring_color"`
 	BgColor     [3]uint8   `json:"bg_color"`
-	Back        string     `json:"back"`        // wrap only: mirror | flip | color
-	ColorAlpha  float64    `json:"color_alpha"` // colour texture alpha; 0 renders black in game
-	Roughness   float64    `json:"roughness"`
+	Back        string     `json:"back"`                   // wrap only: mirror | flip | color
+	ColorAlpha  float64    `json:"color_alpha"`            // colour texture alpha; 0 renders black in game
+	Roughness   float64    `json:"roughness"`              // seals (photo + ring)
+	BgRoughness *float64   `json:"bg_roughness,omitempty"` // background; nil = same as Roughness
 	Relief      float64    `json:"relief"`
 	Contrast    float64    `json:"contrast"`
 	Saturation  float64    `json:"saturation"`
@@ -116,6 +117,8 @@ func (p Params) Validate() error {
 		return fmt.Errorf("%w: ring_deg must be within 0..30", ErrBadParams)
 	case !in(p.ColorAlpha, 0, 1) || !in(p.Roughness, 0, 1):
 		return fmt.Errorf("%w: color_alpha and roughness must be within 0..1", ErrBadParams)
+	case p.BgRoughness != nil && !in(*p.BgRoughness, 0, 1):
+		return fmt.Errorf("%w: bg_roughness must be within 0..1", ErrBadParams)
 	case !in(p.Relief, 0, 1):
 		return fmt.Errorf("%w: relief must be within 0..1", ErrBadParams)
 	case !in(p.Contrast, 0, 3) || !in(p.Saturation, 0, 3):
@@ -150,6 +153,21 @@ func (p Params) Validate() error {
 	}
 	return nil
 }
+
+// BgRough is the background roughness: BgRoughness, or Roughness when it is unset.
+func (p Params) BgRough() float64 {
+	if p.BgRoughness != nil {
+		return *p.BgRoughness
+	}
+	return p.Roughness
+}
+
+// roughByte quantizes a roughness to the byte stored in the NormalRoughness B channel.
+func roughByte(r float64) byte { return byte(math.RoundToEven(r * 255)) }
+
+// UniformRoughness reports whether seals and background share one stored roughness, so the
+// NormalRoughness texture can stay a single constant texel when there is no relief either.
+func (p Params) UniformRoughness() bool { return roughByte(p.Roughness) == roughByte(p.BgRough()) }
 
 // ValidatePhotos verifies that every seal references an uploaded photo.
 func (p Params) ValidatePhotos(n int) error {

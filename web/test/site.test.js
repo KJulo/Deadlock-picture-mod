@@ -33,8 +33,8 @@ for (const [lang, path] of Object.entries(pages)) {
     const ids = new Set(attr(html, /\sid="([^"]+)"/g));
     for (const id of ['taller', 'view', 'overlay', 'overlay-text', 'overlay-retry', 'photo', 'drop', 'seal', 'add-seal', 'apply-all',
       'zoom', 'turn', 'sticker_deg', 'ring_deg', 'relief', 'bg-custom', 'ring-custom', 'advanced', 'back-opts',
-      'contrast', 'saturation', 'roughness', 'mod-name', 'forge', 'status', 'undo', 'redo', 'reset-all', 'legend-move', 'cover-link',
-      'out-zoom', 'out-turn', 'out-sticker_deg', 'out-ring_deg', 'out-relief', 'out-contrast', 'out-saturation', 'out-roughness',
+      'contrast', 'saturation', 'roughness', 'bg_roughness', 'metal', 'finish', 'finish-custom', 'mod-name', 'forge', 'status', 'undo', 'redo', 'reset-all', 'legend-move', 'cover-link',
+      'out-zoom', 'out-turn', 'out-sticker_deg', 'out-ring_deg', 'out-relief', 'out-contrast', 'out-saturation', 'out-roughness', 'out-bg_roughness', 'out-metal',
       'copy-console']) {
       assert.ok(ids.has(id), `#${id} is missing`);
     }
