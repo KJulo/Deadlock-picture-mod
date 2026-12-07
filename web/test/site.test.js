@@ -48,6 +48,13 @@ for (const [lang, path] of Object.entries(pages)) {
     for (const key of ['connecting', 'tooBigTotal', 'bgDownloading', 'bgRemoving', 'bgErrorDownload']) assert.ok(messages.status[key], `messages.status.${key} is missing`);
     assert.ok(messages.errors.rate_limited, 'messages.errors.rate_limited is missing');
     // background removal runtime must stay lazy-loaded (not referenced in the initial HTML)
-    assert.doesNotMatch(html, /ort(\.webgpu)?\.bundle/);
+    assert.doesNotMatch(html, /ort(\.wasm|\.webgpu)?\.bundle/);
+    assert.doesNotMatch(html, /staticimgly/);
   });
 }
+
+test('self-hosted background removal model and WASM assets are copied into dist/', () => {
+  for (const rel of ['dist/models/u2netp.onnx', 'dist/ort/ort-wasm-simd-threaded.wasm']) {
+    assert.ok(existsSync(new URL(`../${rel}`, import.meta.url)), `${rel} is missing`);
+  }
+});
