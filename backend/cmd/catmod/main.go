@@ -3,6 +3,7 @@
 //	go run ./cmd/catmod -downloads ../assets/cat.jpg     # VPK in build/go/ and a copy in ~/Downloads
 //	go run ./cmd/catmod -install ../assets/cat.jpg       # straight into Deadlock's addons/pak09
 //	go run ./cmd/catmod -layout wrap -back flip photo.jpg
+//	go run ./cmd/catmod -calibrate photo.jpg -png calib.png  # labelled alpha/roughness bands
 package main
 
 import (
@@ -10,6 +11,7 @@ import (
 	"encoding/hex"
 	"flag"
 	"fmt"
+	"image/png"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -17,6 +19,7 @@ import (
 	"time"
 
 	"github.com/KJulo/Deadlock-picture-mod/backend/internal/build"
+	"github.com/KJulo/Deadlock-picture-mod/backend/internal/calibrate"
 	"github.com/KJulo/Deadlock-picture-mod/backend/internal/mesh"
 	"github.com/KJulo/Deadlock-picture-mod/backend/internal/photo"
 	"github.com/KJulo/Deadlock-picture-mod/backend/internal/templates"
@@ -57,6 +60,8 @@ func main() {
 		downloads  = flag.Bool("downloads", false, "also copy the VPK to ~/Downloads/catmod_go.vpk")
 		install    = flag.Bool("install", false, "copy to Deadlock's addons/pak09_dir.vpk (restart the game)")
 		lodTest    = flag.Bool("lodtest", false, "diagnostic: each LOD shows a coloured band labelled 'LOD n' (no photo needed)")
+		calib      = flag.String("calibrate", "", "diagnostic: build from this `photo` with labelled bands of colour alpha (latitude) x roughness (longitude), no PHOTO argument")
+		pngOut     = flag.String("png", "", "also write the colour texture (before compression) to this PNG `file`")
 		citadel    = flag.String("citadel", filepath.Join(home, ".local/share/Steam/steamapps/common/Deadlock/game/citadel"), "Deadlock game/citadel dir")
 	)
 	flag.Usage = func() {
@@ -64,7 +69,7 @@ func main() {
 		flag.PrintDefaults()
 	}
 	flag.Parse()
-	if flag.NArg() != 1 && !*lodTest {
+	if (flag.NArg() != 1) != (*lodTest || *calib != "") || (*lodTest && *calib != "") {
 		flag.Usage()
 		os.Exit(2)
 	}
@@ -91,6 +96,12 @@ func main() {
 	var res *build.Result
 	if *lodTest {
 		res, err = build.LODTest(tpl)
+	} else if *calib != "" {
+		var data []byte
+		if data, err = os.ReadFile(*calib); err != nil {
+			fail(err)
+		}
+		res, err = calibrate.Build(tpl, data, p)
 	} else {
 		var data []byte
 		if data, err = os.ReadFile(flag.Arg(0)); err != nil {
@@ -110,6 +121,19 @@ func main() {
 	}
 	if err := os.WriteFile(*out, pak, 0o644); err != nil {
 		fail(err)
+	}
+	if *pngOut != "" && res.Texture != nil {
+		f, err := os.Create(*pngOut)
+		if err != nil {
+			fail(err)
+		}
+		if err := png.Encode(f, res.Texture); err != nil {
+			fail(err)
+		}
+		if err := f.Close(); err != nil {
+			fail(err)
+		}
+		fmt.Println("wrote", *pngOut)
 	}
 	fmt.Printf("wrote %s (%.1f MB) in %v\n", *out, float64(len(pak))/1e6, time.Since(start).Round(time.Millisecond))
 

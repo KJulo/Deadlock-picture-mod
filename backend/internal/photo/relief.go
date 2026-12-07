@@ -10,6 +10,8 @@ import (
 // ReliefTextures renders the normal/roughness and ambient occlusion maps using the same
 // directions and nearest-seal ownership as the colour texture. XY use the Source 2 tangent
 // frame, with positive bitangent n cross t; the game shader's sign requires in-game checking.
+// The B channel (roughness) is p.Roughness where the colour texture shows a seal (photo or
+// ring) and p.BgRough() where it shows the background.
 func ReliefTextures(p Params, size int) (*image.NRGBA, *image.NRGBA, error) {
 	if err := p.Validate(); err != nil {
 		return nil, nil, err
@@ -20,9 +22,12 @@ func ReliefTextures(p Params, size int) (*image.NRGBA, *image.NRGBA, error) {
 		p.Layout = "cube6"
 	}
 	stickers := sealStickers(p)
-	rough := byte(math.RoundToEven(p.Roughness * 255))
+	rough, bgRough := roughByte(p.Roughness), roughByte(p.BgRough())
+	split := rough != bgRough
 	inner := p.StickerDeg * math.Pi / 180
 	width := p.RingDeg * math.Pi / 180
+	doRelief := p.Relief != 0 && width != 0 && len(stickers) > 0
+	sealOwns := sealOwnership(p, stickers)
 	shape, _ := mesh.ShapeByName(p.Shape)
 	useAtlas := p.Shape != mesh.MedallionsShape && mesh.AtlasPowerByName(p.Shape) != 0
 	medallionRad := p.MedallionRad()
@@ -32,14 +37,18 @@ func ReliefTextures(p Params, size int) (*image.NRGBA, *image.NRGBA, error) {
 				i := (y*size + x) * 4
 				normal.Pix[i], normal.Pix[i+1], normal.Pix[i+2], normal.Pix[i+3] = 128, 128, rough, 255
 				ao.Pix[i], ao.Pix[i+1], ao.Pix[i+2], ao.Pix[i+3] = 255, 255, 255, 255
-				if p.Relief == 0 || width == 0 || len(stickers) == 0 {
+				if !doRelief && !split {
 					continue
 				}
 				u, v := (float64(x)+0.5)/float64(size), (float64(y)+0.5)/float64(size)
 				var d, t, n mesh.Vec3
 				if p.Shape == mesh.MedallionsShape {
 					k, a, b, ok := mesh.MedallionCell(u, v)
-					if !ok || math.Hypot(a, b) > 1 {
+					// MedallionTexture paints the seal up to rho 1.1 (edge padding), background beyond
+					if split && (!ok || math.Hypot(a, b) > 1.1) {
+						normal.Pix[i+2] = bgRough
+					}
+					if !doRelief || !ok || math.Hypot(a, b) > 1 {
 						continue
 					}
 					d = mesh.MedallionDir(k, a, b, medallionRad)
@@ -47,14 +56,17 @@ func ReliefTextures(p Params, size int) (*image.NRGBA, *image.NRGBA, error) {
 					e := mesh.MedallionDir(k, 0.00001, 0, medallionRad).Sub(mesh.MedallionAxes[k].Scale(math.Cos(0.00001 * medallionRad))).Normalize()
 					t = e.Sub(n.Scale(e.Dot(n))).Normalize()
 				} else {
+					ok := true
 					if useAtlas {
-						var ok bool
 						d, t, ok = (mesh.CubeAtlas{}).TexelDir(u, v)
-						if !ok {
-							continue
-						}
 					} else {
 						d, t, _ = (mesh.Equirect{}).TexelDir(u, v)
+					}
+					if split && !sealOwns(vec(d)) {
+						normal.Pix[i+2] = bgRough
+					}
+					if !doRelief || !ok {
+						continue
 					}
 					n = d
 					if useAtlas && shape != nil {
@@ -97,4 +109,25 @@ func ReliefTextures(p Params, size int) (*image.NRGBA, *image.NRGBA, error) {
 		}
 	})
 	return normal, ao, nil
+}
+
+// sealOwnership reports whether the sphere colour texture shows a seal (photo or ring) rather
+// than the background in direction d, mirroring sphereTexturePhotos / stickerTexelPhotos.
+func sealOwnership(p Params, stickers []sticker) func(d vec) bool {
+	if p.Layout == "wrap" {
+		// the whole sphere is photo, except the back half when Back is "color"
+		return func(d vec) bool { return p.Back != "color" || d[0] >= 0 }
+	}
+	limit := (p.StickerDeg + p.RingDeg) * math.Pi / 180
+	return func(d vec) bool {
+		if len(stickers) == 0 {
+			return false
+		}
+		s := stickers[nearestSticker(d, stickers)]
+		// the angle discCoords measures (atan2 of the lateral part), without needing s.up
+		z := d.dot(s.centre)
+		lat := vec{d[0] - z*s.centre[0], d[1] - z*s.centre[1], d[2] - z*s.centre[2]}
+		ang := math.Atan2(math.Sqrt(lat.dot(lat)), z)
+		return ang <= limit
+	}
 }

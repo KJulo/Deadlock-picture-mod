@@ -15,7 +15,7 @@ python3 -m venv .venv && .venv/bin/pip install -r reference/requirements.txt
 - **Revisar antes de probar en el juego:** `build/preview.html` es un visor 3D interactivo. Muestra bien el layout y el encuadre; la iluminación es aproximada y no reproduce el shader del juego.
 - **Probar rápido en el juego, sin DMM:** agrega `--install` para copiar el VPK a `addons/pak09_dir.vpk` (`catmod_cli.py uninstall` lo quita). Hay que reiniciar Deadlock, y si DMM tiene otro mod del soul container activo, desactívalo, porque gana el de número menor.
 - **Copia en Descargas:** `--downloads`. Para que DMM (Flatpak) pueda leer `~/Downloads`, dale permiso una sola vez: `flatpak override --user --filesystem=xdg-download:ro dev.stormix.deadlock-mod-manager`.
-- **Calibración del material:** `catmod_cli.py calibrate assets/cat.jpg -o build/calibrate/pak01_dir.vpk` genera una esfera con franjas etiquetadas de alpha (A0…A255) y rugosidad (R0…R100). Con una sola prueba en el juego se ve qué combinación luce mejor.
+- **Calibración del material:** `catmod_cli.py calibrate assets/cat.jpg -o build/calibrate/pak01_dir.vpk` genera una esfera con franjas etiquetadas de alpha (A0…A255) y rugosidad (R0…R100). Con una sola prueba en el juego se ve qué combinación luce mejor. Versión Go (desde `backend/`): `go run ./cmd/catmod -calibrate ../assets/cat.jpg -o ../build/calibrate/pak01_dir.vpk -png ../build/calibrate/color.png` (`-png` guarda la textura de color para revisarla). En el juego: `sv_cheats 1`, `citadel_give_gold 5000 1` y `kill` para soltar el soul container.
 
 Opciones de `build`:
 

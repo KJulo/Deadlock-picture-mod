@@ -126,3 +126,83 @@ func TestParallelReliefDeterminism(t *testing.T) {
 		})
 	}
 }
+
+func roughCounts(t *testing.T, p Params, size int) (photoN, bgN int) {
+	t.Helper()
+	n, _, err := ReliefTextures(p, size)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, bg := roughByte(p.Roughness), roughByte(p.BgRough())
+	for i := 2; i < len(n.Pix); i += 4 {
+		switch n.Pix[i] {
+		case r:
+			photoN++
+		case bg:
+			bgN++
+		default:
+			t.Fatalf("unexpected roughness byte %d", n.Pix[i])
+		}
+	}
+	return
+}
+
+func TestSplitRoughness(t *testing.T) {
+	bg := 0.9
+	multiSeals := make([]Seal, 6)
+	for i, s := range layouts["cube6"] {
+		multiSeals[i] = Seal{Dir: s.centre, Center: [2]float64{0.5, 0.5}, Radius: 0.5}
+	}
+	cases := []struct {
+		name         string
+		mod          func(*Params)
+		wantBg, both bool
+	}{
+		{"cube6", func(p *Params) {}, true, true},
+		{"cube6_relief", func(p *Params) { p.Relief = 0.8 }, true, true},
+		{"egg_equirect_twice", func(p *Params) { p.Shape, p.Layout = "egg", "twice" }, true, true},
+		{"cube_single", func(p *Params) { p.Shape, p.Layout = "cube", "single" }, true, true},
+		{"seals", func(p *Params) { p.Seals = multiSeals }, true, true},
+		{"medallions", func(p *Params) { p.Shape, p.Seals = mesh.MedallionsShape, multiSeals }, true, true},
+		{"wrap_mirror", func(p *Params) { p.Layout = "wrap" }, false, false},
+		{"wrap_color", func(p *Params) { p.Layout, p.Back = "wrap", "color" }, true, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			p := DefaultParams()
+			p.Roughness, p.BgRoughness = 0.2, &bg
+			tc.mod(&p)
+			ph, b := roughCounts(t, p, 128)
+			if tc.wantBg != (b > 0) || (tc.both && ph == 0) || (!tc.wantBg && ph != 128*128) {
+				t.Fatalf("photo texels %d, background texels %d", ph, b)
+			}
+		})
+	}
+
+	// single seal of 30° + 10° ring: inside is photo roughness, beyond 40° background
+	p := DefaultParams()
+	p.Layout, p.StickerDeg, p.RingDeg = "single", 30, 10
+	p.Roughness, p.BgRoughness = 0.2, &bg
+	n, _, err := ReliefTextures(p, 720)
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := func(deg float64) byte {
+		u, v := (mesh.CubeAtlas{}).VertexUV(0, .5+deg/90, .5)
+		return n.NRGBAAt(int(u*720), int(v*720)).B
+	}
+	if at(10) != roughByte(0.2) || at(35) != roughByte(0.2) || at(44) != roughByte(0.9) {
+		t.Fatalf("roughness at 10/35/44°: %d %d %d", at(10), at(35), at(44))
+	}
+
+	// unset BgRoughness follows Roughness: the map stays uniform
+	p.BgRoughness = nil
+	if !p.UniformRoughness() {
+		t.Fatal("nil bg_roughness should follow roughness")
+	}
+	bad := 1.5
+	p.BgRoughness = &bad
+	if p.Validate() == nil {
+		t.Fatal("bg_roughness 1.5 accepted")
+	}
+}

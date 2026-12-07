@@ -22,7 +22,9 @@ export function createSoulMaterial(map) {
       uSkyColor: { value: new THREE.Color(0.42, 0.47, 0.52) },
       uGroundColor: { value: new THREE.Color(0.16, 0.15, 0.14) },
       uToon: { value: 0.65 },     // 0 = smooth half-lambert, 1 = hard two-tone
-      uRoughness: { value: MATERIAL.roughness },
+      uRoughness: { value: MATERIAL.roughness }, // seals; the background reads uNormalMap.b when uRoughSplit
+      uRoughSplit: { value: 0 },  // 1 = per-region roughness from the normal map's B channel
+      uMetal: { value: 0 },       // 1 - color_alpha (the material's packed metal channel), approximate
       uSelfIllumTint: { value: v3(MATERIAL.selfIllumTint) },
       uSelfIllumAmp: { value: MATERIAL.selfIllumAmplitude },
       uSelfIllumFreq: { value: MATERIAL.selfIllumFrequency },
@@ -49,7 +51,7 @@ export function createSoulMaterial(map) {
       uniform sampler2D uMap, uNormalMap;
       uniform float uHasNormal;
       varying vec3 vTangent;
-      uniform float uTime, uPulse, uToon, uRoughness, uSelfIllumAmp, uSelfIllumFreq, uFresnelExp;
+      uniform float uTime, uPulse, uToon, uRoughness, uRoughSplit, uMetal, uSelfIllumAmp, uSelfIllumFreq, uFresnelExp;
       uniform float uTransmissiveStrength;
       uniform vec3 uLightDir, uLightColor, uSkyColor, uGroundColor;
       uniform vec3 uSelfIllumTint, uFresnelTint, uTransmissive;
@@ -59,8 +61,11 @@ export function createSoulMaterial(map) {
       void main() {
         vec3 albedo = texture2D(uMap, vUv).rgb;          // sRGB texture -> linear by the GPU
         vec3 N = normalize(vNormal);
+        float rough = uRoughness;
         if (uHasNormal > 0.5) {
-          vec2 xy = (texture2D(uNormalMap, vUv).rg * 255.0 - 128.0) / 127.0;
+          vec4 nr = texture2D(uNormalMap, vUv);
+          if (uRoughSplit > 0.5) rough = nr.b;
+          vec2 xy = (nr.rg * 255.0 - 128.0) / 127.0;
           vec3 T = normalize(vTangent - N * dot(N, vTangent));
           vec3 B = cross(N, T);
           N = normalize(T * xy.x + B * xy.y + N * sqrt(max(0.0, 1.0 - dot(xy, xy))));
@@ -75,12 +80,14 @@ export function createSoulMaterial(map) {
         float toon = smoothstep(0.42, 0.58, wrap);
         float diffuse = mix(wrap * wrap, mix(0.35, 1.0, toon), uToon);
         vec3 ambient = mix(uGroundColor, uSkyColor, N.y * 0.5 + 0.5);
-        vec3 color = albedo * (ambient + uLightColor * diffuse);
+        // metal (approximate): less diffuse, stronger highlight tinted by the albedo
+        vec3 color = albedo * (ambient + uLightColor * diffuse) * (1.0 - 0.6 * uMetal);
 
-        // broad, weak highlight (roughness 0.69)
+        // highlight: broad and weak at the original roughness 0.69, sharp when glossy
         vec3 H = normalize(L + V);
-        float gloss = mix(48.0, 6.0, uRoughness);
-        color += uLightColor * pow(max(dot(N, H), 0.0), gloss) * (1.0 - uRoughness) * 0.35 * step(0.0, NdotL);
+        float gloss = mix(48.0, 6.0, rough);
+        vec3 specTint = mix(vec3(1.0), albedo * 1.6, uMetal);
+        color += uLightColor * specTint * pow(max(dot(N, H), 0.0), gloss) * (1.0 - rough) * (0.35 + 0.65 * uMetal) * step(0.0, NdotL);
 
         // self-illumination: tint * (-0.2 sin 3t), stronger at grazing angles (Fresnel mask ^5)
         float fresnel = pow(1.0 - NdotV, uFresnelExp);
