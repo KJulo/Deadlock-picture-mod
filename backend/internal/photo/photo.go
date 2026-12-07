@@ -19,6 +19,8 @@ import (
 	"math"
 	"runtime"
 	"sync"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/KJulo/Deadlock-picture-mod/backend/internal/mesh"
 )
@@ -71,6 +73,8 @@ type Params struct {
 	Projection  string     `json:"projection"`  // equidistant | ortho
 	StickerDeg  float64    `json:"sticker_deg"` // angular radius of each sticker
 	RingDeg     float64    `json:"ring_deg"`    // ring width around stickers (0 = none)
+	Text        string     `json:"text"`
+	TextColor   *[3]uint8  `json:"text_color,omitempty"` // nil selects contrast with the ring
 	RingColor   [3]uint8   `json:"ring_color"`
 	BgColor     [3]uint8   `json:"bg_color"`
 	Back        string     `json:"back"`                   // wrap only: mirror | flip | color
@@ -127,6 +131,14 @@ func (p Params) Validate() error {
 		return fmt.Errorf("%w: rotation_deg must be within -360..360", ErrBadParams)
 	case !in(p.TurnDeg, -360, 360):
 		return fmt.Errorf("%w: turn_deg must be within -360..360", ErrBadParams)
+	}
+	if utf8.RuneCountInString(p.Text) > 16 || !utf8.ValidString(p.Text) {
+		return fmt.Errorf("%w: text must contain at most 16 printable characters", ErrBadParams)
+	}
+	for _, r := range p.Text {
+		if !unicode.IsPrint(r) {
+			return fmt.Errorf("%w: text must contain only printable characters", ErrBadParams)
+		}
 	}
 	if len(p.Seals) > 32 {
 		return fmt.Errorf("%w: too many seals", ErrBadParams)
@@ -306,6 +318,7 @@ func sphereTexturePhotos(photos []*RGB, p Params, size int, atlas bool) (*image.
 	out := image.NewNRGBA(image.Rect(0, 0, size, size))
 	front := sticker{vec{1, 0, 0}, vec{0, 0, 1}}
 	texel := stickerTexelPhotos(photos, p)
+	lettering := newLettering(p)
 
 	parallelRows(size, func(row0, row1 int) {
 		for row := row0; row < row1; row++ {
@@ -334,6 +347,9 @@ func sphereTexturePhotos(photos []*RGB, p Params, size int, atlas bool) (*image.
 					}
 				} else {
 					px = texel(d)
+				}
+				if lettering != nil {
+					px = lettering.paint(d, px)
 				}
 				i := out.PixOffset(col, row)
 				for k := 0; k < 3; k++ {
@@ -496,6 +512,7 @@ func MedallionTexturePhotos(photos []*RGB, p Params, size int) (*image.NRGBA, er
 	}
 	p.Layout = "cube6"
 	texel := stickerTexelPhotos(photos, p)
+	lettering := newLettering(p)
 	capRad := p.MedallionRad()
 	alpha := uint8(math.RoundToEven(p.ColorAlpha * 255))
 	bg := [3]float64{float64(p.BgColor[0]), float64(p.BgColor[1]), float64(p.BgColor[2])}
@@ -513,6 +530,9 @@ func MedallionTexturePhotos(photos []*RGB, p Params, size int) (*image.NRGBA, er
 						}
 						d := mesh.MedallionDir(k, x, y, capRad)
 						px = texel(vec(d))
+						if lettering != nil {
+							px = lettering.paint(vec(d), px)
+						}
 					}
 				}
 				i := out.PixOffset(col, row)

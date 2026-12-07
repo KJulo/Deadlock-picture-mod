@@ -31,6 +31,10 @@ Opciones de `build`:
 | `--back mirror\|flip\|color` | solo para `wrap`: qué va en la parte de atrás |
 | `--rotate GRADOS` | rota la foto antes de proyectarla |
 
+### Texto en los sellos (sitio web)
+
+En el taller, activa «Mostrar texto» y escribe hasta 16 caracteres imprimibles. El color automático contrasta con el aro; también puedes elegir otro color. El texto se dibuja sobre el arco superior de cada aro; en envoltura o sin aro se repite en el ecuador. Los medallones sin aro lo muestran junto al borde de cada sello, ya que no tienen ecuador visible. La fuente Go Regular está incluida en el binario (licencia BSD). Esta opción está disponible para las formas de esfera del sitio, no para la variante de jaula original; la referencia Python no la implementa.
+
 ### Un modelo 3D propio en vez de la esfera
 
 ```bash

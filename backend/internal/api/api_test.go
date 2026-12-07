@@ -631,3 +631,20 @@ func TestClientIP(t *testing.T) {
 		})
 	}
 }
+
+func TestTextParamsValidation(t *testing.T) {
+	h := newServer(t, nil)
+	for _, tc := range []struct {
+		params string
+		want   int
+	}{
+		{`{"text":"Muñeca","text_color":[1,2,3]}`, 200},
+		{`{"text":"abcdefghijklmnopq"}`, 400},
+		{`{"text":"bad\ntext"}`, 400},
+	} {
+		rec := do(h, upload(t, "/api/texture?size=256", testPhoto(t), tc.params))
+		if rec.Code != tc.want {
+			t.Errorf("%s: got %d: %s", tc.params, rec.Code, rec.Body.String())
+		}
+	}
+}
