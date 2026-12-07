@@ -14,7 +14,7 @@ func TestLetteringProjection(t *testing.T) {
 		shape, layout string
 		ring          float64
 	}{
-		{"sphere", "single", 8}, {"cube", "single", 8}, {"sphere", "wrap", 3}, {"sphere", "single", 0}, {"medallions", "cube6", 8},
+		{"sphere", "single", 8}, {"cube", "single", 8}, {"sphere", "wrap", 3}, {"sphere", "strip", 3}, {"sphere", "single", 0}, {"medallions", "cube6", 8},
 	} {
 		t.Run(tc.shape+"_"+tc.layout+string(rune('0'+int(tc.ring))), func(t *testing.T) {
 			p := DefaultParams()
@@ -55,7 +55,7 @@ func TestLetteringProjection(t *testing.T) {
 					} else {
 						d, _, _ = (mesh.Equirect{}).TexelDir(u, v)
 					}
-					if tc.layout == "wrap" || tc.ring == 0 {
+					if tc.layout == "wrap" || tc.layout == "strip" || tc.ring == 0 {
 						if math.Abs(d[2]) > 0.1 {
 							t.Fatal("outside equator")
 						}

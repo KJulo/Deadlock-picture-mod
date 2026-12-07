@@ -166,6 +166,9 @@ func TestSplitRoughness(t *testing.T) {
 		{"medallions", func(p *Params) { p.Shape, p.Seals = mesh.MedallionsShape, multiSeals }, true, true},
 		{"wrap_mirror", func(p *Params) { p.Layout = "wrap" }, false, false},
 		{"wrap_color", func(p *Params) { p.Layout, p.Back = "wrap", "color" }, true, true},
+		{"strip", func(p *Params) { p.Layout, p.StickerDeg, p.RingDeg = "strip", 40, 5 }, true, true},
+		{"strip_relief", func(p *Params) { p.Layout, p.StickerDeg, p.RingDeg, p.Relief = "strip", 40, 5, 0.8 }, true, true},
+		{"strip_full", func(p *Params) { p.Layout, p.StickerDeg = "strip", 90 }, false, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -204,5 +207,26 @@ func TestSplitRoughness(t *testing.T) {
 	p.BgRoughness = &bad
 	if p.Validate() == nil {
 		t.Fatal("bg_roughness 1.5 accepted")
+	}
+}
+
+func TestStripRelief(t *testing.T) {
+	p := DefaultParams()
+	p.Layout, p.StripRepeat, p.StickerDeg, p.RingDeg, p.Relief = "strip", 4, 40, 8, 1
+	n, ao, err := ReliefTextures(p, 256)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tilted, shaded := 0, 0
+	for i := 0; i < len(n.Pix); i += 4 {
+		if n.Pix[i] != 128 || n.Pix[i+1] != 128 {
+			tilted++
+		}
+		if ao.Pix[i] < 255 {
+			shaded++
+		}
+	}
+	if tilted == 0 || shaded == 0 {
+		t.Fatalf("strip relief produced tilted=%d shaded=%d", tilted, shaded)
 	}
 }

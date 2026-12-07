@@ -50,7 +50,7 @@ func newLettering(p Params) *lettering {
 	if p.TextColor != nil {
 		l.color = *p.TextColor
 	}
-	l.equator = p.Layout == "wrap" || (p.RingDeg == 0 && p.Shape != "medallions")
+	l.equator = p.Layout == "wrap" || p.Layout == "strip" || (p.RingDeg == 0 && p.Shape != "medallions")
 	if l.equator {
 		l.height = 8 * math.Pi / 180
 		return l

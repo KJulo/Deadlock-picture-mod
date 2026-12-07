@@ -11,6 +11,7 @@
 //	twice  2 stickers, front (+X) and back (-X)
 //	wrap   one photo wrapped around the whole sphere (front +X, back per Params.Back)
 //	single one sticker at the front (+X); sticker_deg up to 90 sets how much of the sphere it covers
+//	strip  horizontal band repeating the photo StripRepeat times around the equator; sticker_deg sets band half-height
 package photo
 
 import (
@@ -65,14 +66,15 @@ type Seal struct {
 
 type Params struct {
 	Seals       []Seal     `json:"seals,omitempty"`
-	Variant     string     `json:"variant"`     // sphere (our sphere) | cage (the original model)
-	Shape       string     `json:"shape"`       // sphere variant only: mesh.ShapeNames or "medallions"
-	Layout      string     `json:"layout"`      // cube6 | twice | wrap | single (sphere only)
-	Center      [2]float64 `json:"center"`      // photo point (0..1) placed at each sticker's centre
-	Radius      float64    `json:"radius"`      // photo disc radius, fraction of the shorter side
-	Projection  string     `json:"projection"`  // equidistant | ortho
-	StickerDeg  float64    `json:"sticker_deg"` // angular radius of each sticker
-	RingDeg     float64    `json:"ring_deg"`    // ring width around stickers (0 = none)
+	Variant     string     `json:"variant"`      // sphere (our sphere) | cage (the original model)
+	Shape       string     `json:"shape"`        // sphere variant only: mesh.ShapeNames or "medallions"
+	Layout      string     `json:"layout"`       // cube6 | twice | wrap | single | strip (sphere only)
+	StripRepeat int        `json:"strip_repeat"` // horizontal repetitions for strip layout (2..12)
+	Center      [2]float64 `json:"center"`       // photo point (0..1) placed at each sticker's centre
+	Radius      float64    `json:"radius"`       // photo disc radius, fraction of the shorter side
+	Projection  string     `json:"projection"`   // equidistant | ortho
+	StickerDeg  float64    `json:"sticker_deg"`  // angular radius of each sticker
+	RingDeg     float64    `json:"ring_deg"`     // ring width around stickers (0 = none)
 	Text        string     `json:"text"`
 	TextColor   *[3]uint8  `json:"text_color,omitempty"` // nil selects contrast with the ring
 	RingColor   [3]uint8   `json:"ring_color"`
@@ -91,7 +93,7 @@ type Params struct {
 // DefaultParams matches PhotoParams() in the python reference.
 func DefaultParams() Params {
 	return Params{
-		Variant: "sphere", Shape: "sphere", Layout: "cube6", Center: [2]float64{0.5, 0.5}, Radius: 0.5, Projection: "equidistant",
+		Variant: "sphere", Shape: "sphere", Layout: "cube6", StripRepeat: 4, Center: [2]float64{0.5, 0.5}, Radius: 0.5, Projection: "equidistant",
 		StickerDeg: 40, RingDeg: 3, RingColor: [3]uint8{235, 235, 235}, BgColor: [3]uint8{24, 120, 140},
 		Back: "reflect", ColorAlpha: 1, Roughness: 0.69, Contrast: 1.05, Saturation: 1.10,
 	}
@@ -105,8 +107,10 @@ func (p Params) Validate() error {
 		return fmt.Errorf("%w: unknown variant %q", ErrBadParams, p.Variant)
 	case !validShape(p.Shape):
 		return fmt.Errorf("%w: unknown shape %q", ErrBadParams, p.Shape)
-	case p.Layout != "cube6" && p.Layout != "twice" && p.Layout != "wrap" && p.Layout != "single":
+	case p.Layout != "cube6" && p.Layout != "twice" && p.Layout != "wrap" && p.Layout != "single" && p.Layout != "strip":
 		return fmt.Errorf("%w: unknown layout %q", ErrBadParams, p.Layout)
+	case p.StripRepeat < 2 || p.StripRepeat > 12:
+		return fmt.Errorf("%w: strip_repeat must be within 2..12", ErrBadParams)
 	case p.Projection != "equidistant" && p.Projection != "ortho":
 		return fmt.Errorf("%w: unknown projection %q", ErrBadParams, p.Projection)
 	case p.Back != "reflect" && p.Back != "reflect-flip" && p.Back != "fade" && p.Back != "extend" && p.Back != "mirror" && p.Back != "flip" && p.Back != "color":
@@ -319,6 +323,10 @@ func sphereTexturePhotos(photos []*RGB, p Params, size int, atlas bool) (*image.
 	front := sticker{vec{1, 0, 0}, vec{0, 0, 1}}
 	texel := stickerTexelPhotos(photos, p)
 	lettering := newLettering(p)
+	stripHalfLon := math.Pi / float64(p.StripRepeat)
+	stripPeriod := 2 * stripHalfLon
+	stripHalfLat := p.StickerDeg * math.Pi / 180
+	stripRingRad := p.RingDeg * math.Pi / 180
 
 	parallelRows(size, func(row0, row1 int) {
 		for row := row0; row < row1; row++ {
@@ -356,6 +364,20 @@ func sphereTexturePhotos(photos []*RGB, p Params, size int, atlas bool) (*image.
 								px[k] = px[k]*(1-t) + float64(p.BgColor[k])*t
 							}
 						}
+					}
+				} else if p.Layout == "strip" {
+					lon := math.Atan2(d[1], d[0])
+					sx := math.Remainder(lon, stripPeriod) / stripHalfLon
+					lat := math.Asin(math.Max(-1, math.Min(1, d[2])))
+					absLat := math.Abs(lat)
+					switch {
+					case absLat <= stripHalfLat:
+						x, y := at(sx, lat/stripHalfLat)
+						px = sampleBilinear(photo, x, y)
+					case absLat <= stripHalfLat+stripRingRad:
+						px = [3]float64{float64(p.RingColor[0]), float64(p.RingColor[1]), float64(p.RingColor[2])}
+					default:
+						px = [3]float64{float64(p.BgColor[0]), float64(p.BgColor[1]), float64(p.BgColor[2])}
 					}
 				} else {
 					px = texel(d)

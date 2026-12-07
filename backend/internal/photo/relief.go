@@ -26,7 +26,7 @@ func ReliefTextures(p Params, size int) (*image.NRGBA, *image.NRGBA, error) {
 	split := rough != bgRough
 	inner := p.StickerDeg * math.Pi / 180
 	width := p.RingDeg * math.Pi / 180
-	doRelief := p.Relief != 0 && width != 0 && len(stickers) > 0
+	doRelief := p.Relief != 0 && width != 0 && (len(stickers) > 0 || p.Layout == "strip")
 	sealOwns := sealOwnership(p, stickers)
 	shape, _ := mesh.ShapeByName(p.Shape)
 	useAtlas := p.Shape != mesh.MedallionsShape && mesh.AtlasPowerByName(p.Shape) != 0
@@ -86,15 +86,34 @@ func ReliefTextures(p Params, size int) (*image.NRGBA, *image.NRGBA, error) {
 						t = t.Sub(n.Scale(t.Dot(n))).Normalize()
 					}
 				}
-				c := mesh.Vec3(stickers[nearestSticker(vec(d), stickers)].centre)
-				best := d.Dot(c)
-				angle := math.Acos(math.Max(-1, math.Min(1, best)))
-				q := (angle - inner) / width
-				if q <= 0 || q >= 1 {
-					continue
+				var q float64
+				var grad mesh.Vec3
+				if p.Layout == "strip" {
+					lat := math.Asin(math.Max(-1, math.Min(1, d[2])))
+					q = (math.Abs(lat) - inner) / width
+					if q <= 0 || q >= 1 {
+						continue
+					}
+					pole := mesh.Vec3{0, 0, 1}
+					if lat < 0 {
+						pole = mesh.Vec3{0, 0, -1}
+					}
+					proj := pole.Sub(d.Scale(d.Dot(pole)))
+					if proj.Dot(proj) <= 1e-18 {
+						continue
+					}
+					grad = proj.Normalize()
+				} else {
+					c := mesh.Vec3(stickers[nearestSticker(vec(d), stickers)].centre)
+					best := d.Dot(c)
+					angle := math.Acos(math.Max(-1, math.Min(1, best)))
+					q = (angle - inner) / width
+					if q <= 0 || q >= 1 {
+						continue
+					}
+					// The ring is a smooth raised arch. Its angular derivative changes sign at the crest.
+					grad = c.Sub(d.Scale(best)).Scale(-1 / math.Sin(angle))
 				}
-				// The ring is a smooth raised arch. Its angular derivative changes sign at the crest.
-				grad := c.Sub(d.Scale(best)).Scale(-1 / math.Sin(angle))
 				slope := p.Relief * 0.22 * math.Pi * math.Sin(2*math.Pi*q)
 				// The frame is orthonormalized exactly as in the mesh; +Y is n cross t.
 				b := n.Cross(t)
@@ -117,6 +136,12 @@ func sealOwnership(p Params, stickers []sticker) func(d vec) bool {
 	if p.Layout == "wrap" {
 		// the whole sphere is photo, except the back half when Back is "color"
 		return func(d vec) bool { return p.Back != "color" || d[0] >= 0 }
+	}
+	if p.Layout == "strip" {
+		limit := (p.StickerDeg + p.RingDeg) * math.Pi / 180
+		return func(d vec) bool {
+			return math.Abs(math.Asin(math.Max(-1, math.Min(1, d[2])))) <= limit
+		}
 	}
 	limit := (p.StickerDeg + p.RingDeg) * math.Pi / 180
 	return func(d vec) bool {

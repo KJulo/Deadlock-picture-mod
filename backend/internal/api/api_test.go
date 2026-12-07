@@ -133,6 +133,21 @@ func TestWrapBackModes(t *testing.T) {
 	}
 }
 
+func TestStripLayoutAPI(t *testing.T) {
+	var got photo.Params
+	h := newServer(t, fakeBuild(&got))
+	rec := do(h, upload(t, "/api/build", testPhoto(t), `{"layout":"strip","strip_repeat":6,"sticker_deg":30}`))
+	if rec.Code != 200 || got.Layout != "strip" || got.StripRepeat != 6 || got.StickerDeg != 30 {
+		t.Fatalf("status %d, got %+v: %s", rec.Code, got, rec.Body.String())
+	}
+	for _, bad := range []string{`{"layout":"strip","strip_repeat":1}`, `{"layout":"strip","strip_repeat":13}`} {
+		rec := do(h, upload(t, "/api/build", testPhoto(t), bad))
+		if rec.Code != 400 {
+			t.Fatalf("bad %s: status %d", bad, rec.Code)
+		}
+	}
+}
+
 func TestMesh(t *testing.T) {
 	rec := do(newServer(t, fakeBuild(nil)), httptest.NewRequest("GET", "/api/mesh", nil))
 	var m struct {
