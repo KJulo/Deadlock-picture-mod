@@ -77,7 +77,7 @@ type Params struct {
 	TextColor   *[3]uint8  `json:"text_color,omitempty"` // nil selects contrast with the ring
 	RingColor   [3]uint8   `json:"ring_color"`
 	BgColor     [3]uint8   `json:"bg_color"`
-	Back        string     `json:"back"`                   // wrap only: mirror | flip | color
+	Back        string     `json:"back"`                   // wrap only; mirror is a deprecated alias for extend
 	ColorAlpha  float64    `json:"color_alpha"`            // colour texture alpha; 0 renders black in game
 	Roughness   float64    `json:"roughness"`              // seals (photo + ring)
 	BgRoughness *float64   `json:"bg_roughness,omitempty"` // background; nil = same as Roughness
@@ -93,7 +93,7 @@ func DefaultParams() Params {
 	return Params{
 		Variant: "sphere", Shape: "sphere", Layout: "cube6", Center: [2]float64{0.5, 0.5}, Radius: 0.5, Projection: "equidistant",
 		StickerDeg: 40, RingDeg: 3, RingColor: [3]uint8{235, 235, 235}, BgColor: [3]uint8{24, 120, 140},
-		Back: "mirror", ColorAlpha: 1, Roughness: 0.69, Contrast: 1.05, Saturation: 1.10,
+		Back: "reflect", ColorAlpha: 1, Roughness: 0.69, Contrast: 1.05, Saturation: 1.10,
 	}
 }
 
@@ -109,7 +109,7 @@ func (p Params) Validate() error {
 		return fmt.Errorf("%w: unknown layout %q", ErrBadParams, p.Layout)
 	case p.Projection != "equidistant" && p.Projection != "ortho":
 		return fmt.Errorf("%w: unknown projection %q", ErrBadParams, p.Projection)
-	case p.Back != "mirror" && p.Back != "flip" && p.Back != "color":
+	case p.Back != "reflect" && p.Back != "reflect-flip" && p.Back != "fade" && p.Back != "extend" && p.Back != "mirror" && p.Back != "flip" && p.Back != "color":
 		return fmt.Errorf("%w: unknown back %q", ErrBadParams, p.Back)
 	case !in(p.Center[0], 0, 1) || !in(p.Center[1], 0, 1):
 		return fmt.Errorf("%w: center must be within 0..1", ErrBadParams)
@@ -334,9 +334,13 @@ func sphereTexturePhotos(photos []*RGB, p Params, size int, atlas bool) (*image.
 
 				var px [3]float64
 				if p.Layout == "wrap" {
-					sx, sy, _ := discCoords(d, front, math.Pi/2, p.Projection)
 					back := d[0] < 0
-					if back && p.Back == "flip" {
+					mapped := d
+					if back && (p.Back == "reflect" || p.Back == "reflect-flip" || p.Back == "fade") {
+						mapped[0] = -mapped[0]
+					}
+					sx, sy, _ := discCoords(mapped, front, math.Pi/2, p.Projection)
+					if back && (p.Back == "flip" || p.Back == "reflect-flip") {
 						sx = -sx
 					}
 					if back && p.Back == "color" {
@@ -344,6 +348,14 @@ func sphereTexturePhotos(photos []*RGB, p Params, size int, atlas bool) (*image.
 					} else {
 						x, y := at(sx, sy)
 						px = sampleBilinear(photo, x, y)
+						if back && p.Back == "fade" {
+							ang := math.Atan2(math.Hypot(d[1], d[2]), d[0])
+							t := math.Max(0, math.Min(1, (ang-math.Pi/2)/(math.Pi/6)))
+							t = t * t * (3 - 2*t)
+							for k := range px {
+								px[k] = px[k]*(1-t) + float64(p.BgColor[k])*t
+							}
+						}
 					}
 				} else {
 					px = texel(d)

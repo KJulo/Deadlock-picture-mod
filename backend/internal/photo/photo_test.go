@@ -20,6 +20,28 @@ import (
 
 const testdata = "../../../testdata"
 
+func TestWrapLegacyAlias(t *testing.T) {
+	img := &RGB{W: 2, H: 2, Pix: []byte{10, 20, 30, 80, 90, 100, 120, 130, 140, 220, 230, 240}}
+	for _, projection := range []string{"equidistant", "ortho"} {
+		for _, atlas := range []bool{false, true} {
+			p := DefaultParams()
+			p.Layout, p.Projection, p.Back = "wrap", projection, "mirror"
+			a, err := sphereTexturePhotos([]*RGB{img}, p, 64, atlas)
+			if err != nil {
+				t.Fatal(err)
+			}
+			p.Back = "extend"
+			b, err := sphereTexturePhotos([]*RGB{img}, p, 64, atlas)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Equal(a.Pix, b.Pix) {
+				t.Fatalf("mirror != extend: projection=%s atlas=%v", projection, atlas)
+			}
+		}
+	}
+}
+
 func readPNG(t *testing.T, name string) image.Image {
 	t.Helper()
 	f, err := os.Open(filepath.Join(testdata, name))
@@ -69,6 +91,9 @@ func TestMatchesPythonReference(t *testing.T) {
 				t.Fatal(err)
 			}
 			want := readPNG(t, "photo_"+name+".png").(*image.NRGBA)
+			if (p.Back == "reflect" && p.Layout == "wrap" || p.Back == "reflect-flip" || p.Back == "fade") && !bytes.Equal(got.Pix, want.Pix) {
+				t.Error("new wrap mode differs byte-for-byte from Python")
+			}
 
 			var sumDiff float64
 			far := 0 // texels off by more than 2 levels in some channel

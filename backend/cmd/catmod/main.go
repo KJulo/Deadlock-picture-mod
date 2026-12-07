@@ -52,7 +52,7 @@ func main() {
 		ringDeg    = flag.Float64("ring-deg", d.RingDeg, "ring width (0 = none)")
 		bg         = flag.String("bg-color", "18788c", "background colour (hex)")
 		ring       = flag.String("ring-color", "ebebeb", "ring colour (hex)")
-		back       = flag.String("back", d.Back, "wrap only: mirror | flip | color")
+		back       = flag.String("back", d.Back, "wrap back: reflect | reflect-flip | fade | extend | flip | color (mirror is a deprecated alias for extend)")
 		alpha      = flag.Float64("color-alpha", d.ColorAlpha, "colour texture alpha (0 renders black)")
 		rough      = flag.Float64("roughness", d.Roughness, "roughness 0..1")
 		rotate     = flag.Float64("rotate", 0, "rotate the photo clockwise (degrees)")

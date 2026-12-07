@@ -28,7 +28,7 @@ Opciones de `build`:
 | `--center X Y` | punto de la foto (de 0 a 1) que queda al frente de la esfera |
 | `--radius R` | cuánta foto envuelve el frente (fracción del lado corto; 0.5 por defecto, más grande = se ve más foto) |
 | `--projection equidistant\|ortho` | `equidistant` reparte la foto de forma pareja (por defecto); `ortho` la deja idéntica vista de frente, pero muy estirada en los bordes |
-| `--back mirror\|flip\|color` | solo para `wrap`: qué va en la parte de atrás |
+| `--back reflect\|reflect-flip\|fade\|color\|extend\|flip\|mirror` | solo para `wrap`: reflejo (predeterminado), reflejo legible, degradado al fondo hasta 120°, color sólido, extensión antigua o extensión invertida; `mirror` es alias obsoleto de `extend` |
 | `--rotate GRADOS` | rota la foto antes de proyectarla |
 
 ### Texto en los sellos (sitio web)

@@ -53,7 +53,7 @@ class PhotoParams:
     ring_deg: float = 3.0
     ring_color: tuple[int, int, int] = (235, 235, 235)
     bg_color: tuple[int, int, int] = (24, 120, 140)  # soul teal
-    back: str = "mirror"  # wrap layout only: mirror | flip | color
+    back: str = "reflect"  # wrap only; mirror is the deprecated alias for extend
     color_alpha: float = 1.0  # original texture: ~1.0. 0 renders BLACK in game (tested)
     roughness: float = 0.69   # original cage average (177/255)
     contrast: float = 1.05
@@ -63,7 +63,7 @@ class PhotoParams:
     def validate(self):
         assert self.layout in ("cube6", "twice", "wrap"), self.layout
         assert self.projection in ("ortho", "equidistant"), self.projection
-        assert self.back in ("mirror", "flip", "color"), self.back
+        assert self.back in ("reflect", "reflect-flip", "fade", "extend", "mirror", "flip", "color"), self.back
         assert 0.05 <= self.radius <= 1.5, self.radius
         assert 5 <= self.sticker_deg <= 90, self.sticker_deg
         assert 0 <= self.color_alpha <= 1, self.color_alpha
@@ -120,13 +120,22 @@ def sphere_texture(photo, params: PhotoParams | None = None, size: int = TEX_SIZ
     d = directions(size)
 
     if p.layout == "wrap":
-        sx, sy, _ = _disc_coords(d, (1, 0, 0), (0, 0, 1), np.pi / 2, p.projection)
         back = d[..., 0] < 0
-        if p.back == "flip":
+        reflected = p.back in ("reflect", "reflect-flip", "fade")
+        mapped = d.copy() if reflected else d
+        if reflected:
+            mapped[..., 0] = np.abs(mapped[..., 0])
+        sx, sy, _ = _disc_coords(mapped, (1, 0, 0), (0, 0, 1), np.pi / 2, p.projection)
+        if p.back in ("flip", "reflect-flip"):
             sx = np.where(back, -sx, sx)
         out = _bilinear(arr, cx + sx * r, cy - sy * r)
         if p.back == "color":
             out[back] = p.bg_color
+        elif p.back == "fade":
+            ang = np.arctan2(np.hypot(d[..., 1], d[..., 2]), d[..., 0])
+            t = np.clip((ang - np.pi / 2) / (np.pi / 6), 0, 1)
+            t = (t * t * (3 - 2 * t))[..., None]
+            out = out * (1 - t) + np.asarray(p.bg_color) * t
     else:
         stickers = LAYOUTS[p.layout]
         cos = np.stack([d @ np.asarray(c, float) for c, _ in stickers])

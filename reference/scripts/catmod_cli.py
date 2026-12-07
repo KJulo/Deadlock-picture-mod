@@ -55,7 +55,7 @@ def add_photo_args(b):
     b.add_argument("--color-alpha", type=float, default=1.0,
                    help="colour texture alpha (packed 'metal'); 0 renders black in game")
     b.add_argument("--roughness", type=float, default=0.69)
-    b.add_argument("--back", choices=["mirror", "flip", "color"], default="mirror", help="wrap layout only")
+    b.add_argument("--back", choices=["reflect", "reflect-flip", "fade", "extend", "mirror", "flip", "color"], default="reflect", help="wrap back: reflect, readable reflect-flip, fade to background, extend (mirror is deprecated), flip, or color")
     b.add_argument("--rotate", type=float, default=0.0)
     b.add_argument("--uv-encoding", choices=["auto", "snorm", "f16", "split"], default="auto",
                    help="how vertex UVs are stored: auto = the format each LOD declares (diagnostic)")
