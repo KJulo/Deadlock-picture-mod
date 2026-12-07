@@ -88,4 +88,9 @@ Makefile          make setup / fetch / golden / test
 
 - Solo cambia tu cliente: los demás jugadores no ven nada distinto.
 - Si una actualización de Deadlock cambia el modelo, `templates.py` lo detecta por el sha256 y se niega a construir el mod. En ese caso hay que actualizar las cantidades de cada LOD y el hash.
+
+### ¿Deadlock se actualizó?
+
+- **En tu PC:** `make check-templates` (o `catmod_cli.py check`) calcula el sha256 de los archivos del soul container dentro de tu Deadlock instalado y lo compara con el fijado en `templates.py` (o con tu copia de `templates/` si el archivo no tiene hash fijado). Muestra `OK`, `CHANGED` o `MISSING` por archivo y termina con error si alguno cambió.
+- **En GitHub:** el workflow `deadlock-update` corre todos los días (o a mano desde Actions). Si Deadlock cambió respecto de `docs/deadlock-build.json`, abre un issue con la etiqueta `deadlock-update` (o comenta en el que ya está abierto) con la lista de pasos: `make fetch`, `make check-templates`, `make test`, revisar el sha256 y reconstruir la imagen Docker. No hace commits. Steam no publica el build id de Deadlock, así que en la práctica la señal es el último post de patch notes. Cuando todo esté revisado: `python3 reference/scripts/deadlock_update.py steam --write` (o `make check-steam` para solo mirar) y haz commit del JSON.
 - Los archivos de Valve van en `templates/`, que está en `.gitignore`.

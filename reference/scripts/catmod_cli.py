@@ -2,6 +2,7 @@
 """Build the Deadlock soul-container photo mod.
 
   catmod_cli.py fetch                       # extract template files from the local game install
+  catmod_cli.py check                       # did a game update change those files? (sha256 vs expected)
   catmod_cli.py build PHOTO [options]       # build VPK (+ previews, + install / copy to Downloads)
   catmod_cli.py model MODEL.glb [options]   # VPK with a custom 3D model (e.g. image-to-3D) as the container
   catmod_cli.py ornament PHOTO [options]    # Christmas bauble: photo sphere + gold cap and loop
@@ -153,6 +154,8 @@ def main():
     sub = ap.add_subparsers(dest="cmd", required=True)
     f = sub.add_parser("fetch")
     f.add_argument("--citadel", type=Path, default=templates.DEFAULT_CITADEL)
+    c = sub.add_parser("check")
+    c.add_argument("--citadel", type=Path, default=templates.DEFAULT_CITADEL)
     add_photo_args(sub.add_parser("build"))
     add_model_args(sub.add_parser("model"))
     add_photo_args(sub.add_parser("ornament"))
@@ -164,6 +167,9 @@ def main():
     if a.cmd == "fetch":
         for p in templates.fetch(a.citadel):
             print("wrote", p)
+    elif a.cmd == "check":
+        from deadlock_update import cmd_check
+        sys.exit(cmd_check(a))
     elif a.cmd == "uninstall":
         uninstall()
     elif a.cmd == "build":

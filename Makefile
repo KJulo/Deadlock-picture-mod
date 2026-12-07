@@ -1,10 +1,12 @@
 PY := .venv/bin/python
 
-.PHONY: help setup fetch golden test test-go test-py vpk dev web web-build docker docker-run deploy
+.PHONY: help setup fetch check-templates check-steam golden test test-go test-py vpk dev web web-build docker docker-run deploy
 
 help:
 	@echo "make setup    crea .venv con las dependencias del Python de referencia"
 	@echo "make fetch    extrae los archivos base desde tu Deadlock a templates/"
+	@echo "make check-templates  ¿una actualización de Deadlock cambió los archivos base? (sha256)"
+	@echo "make check-steam  compara el build de Deadlock en Steam con docs/deadlock-build.json"
 	@echo "make golden   regenera testdata/ (lo que el Go compara contra el Python)"
 	@echo "make test     corre los tests de Python y de Go"
 	@echo "make test-go  solo Go (ej: make test-go RUN=TestParse)"
@@ -21,6 +23,12 @@ setup:
 
 fetch:
 	$(PY) reference/scripts/catmod_cli.py fetch
+
+check-templates:
+	$(PY) reference/scripts/catmod_cli.py check
+
+check-steam:
+	python3 reference/scripts/deadlock_update.py steam
 
 golden:
 	$(PY) reference/scripts/make_golden.py
