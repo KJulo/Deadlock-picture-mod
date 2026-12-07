@@ -199,6 +199,12 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal, p
           </label>
         </fieldset>
 
+        <label class="mod-name"><span class="caps">{w.textEnabled}</span><input type="checkbox" id="text-enabled" /></label>
+        <label class="mod-name"><span class="caps">{w.textLabel}</span><input type="text" id="engraved-text" maxlength="16" autocomplete="off" /></label>
+        <label class="mod-name"><span class="caps">{w.textColor}</span><input type="color" id="text-color" value="#141414" /></label>
+        <label class="mod-name"><span class="caps">{w.textAuto}</span><input type="checkbox" id="text-auto" checked /></label>
+        <p class="hint">{w.textHint}</p>
+
         <fieldset class="finish-opts" id="finish">
           <legend class="caps">{w.finish}</legend>
           <div class="finish-row">
@@ -536,6 +542,8 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal, p
       relief: +$<HTMLInputElement>('relief').value,
       bg_color: hex(bgCustom ?? checked('bg') ?? '#18788c'),
       ring_color: hex(ringCustom ?? checked('ring') ?? '#ebebeb'),
+      text: $<HTMLInputElement>('text-enabled').checked ? $<HTMLInputElement>('engraved-text').value : '',
+      text_color: $<HTMLInputElement>('text-auto').checked ? null : hex($<HTMLInputElement>('text-color').value),
       back: checked('back') ?? 'mirror',
       contrast: +$<HTMLInputElement>('contrast').value,
       saturation: +$<HTMLInputElement>('saturation').value,
@@ -653,6 +661,7 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal, p
     drawSeal();
     later();
   });
+  for (const id of ['text-enabled', 'engraved-text', 'text-color', 'text-auto']) $(id).addEventListener('input', later);
   for (const id of ['relief', 'contrast', 'saturation']) $(id).addEventListener('input', () => {
     syncOutputs();
     later();
@@ -961,6 +970,7 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal, p
   type Snapshot = {
     seals: Seal[]; selected: number; shape?: string; layout?: string; bg?: string; bgCustom: string | null;
     ring?: string; ringCustom: string | null; sticker: string; stickerMax: string; ringDeg: string; relief: string;
+    text: string; textEnabled: boolean; textColor: string; textAuto: boolean;
     back?: string; contrast: string; saturation: string; roughness: string; bgRoughness: string; metal: string;
   };
   const undoStack: Snapshot[] = [], redoStack: Snapshot[] = [];
@@ -982,6 +992,8 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal, p
       seals: cloneSeals(seals), selected, shape: checked('shape'), layout: checked('layout'), bg: checked('bg'),
       bgCustom, ring: checked('ring'), ringCustom, sticker: size.value, stickerMax: size.max,
       ringDeg: $<HTMLInputElement>('ring_deg').value, relief: $<HTMLInputElement>('relief').value,
+      text: $<HTMLInputElement>('engraved-text').value, textEnabled: $<HTMLInputElement>('text-enabled').checked,
+      textColor: $<HTMLInputElement>('text-color').value, textAuto: $<HTMLInputElement>('text-auto').checked,
       back: checked('back'), contrast: $<HTMLInputElement>('contrast').value,
       saturation: $<HTMLInputElement>('saturation').value, roughness: $<HTMLInputElement>('roughness').value,
       bgRoughness: $<HTMLInputElement>('bg_roughness').value, metal: $<HTMLInputElement>('metal').value,
@@ -1021,6 +1033,10 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal, p
       syncCustomSwatches();
       const size = $<HTMLInputElement>('sticker_deg');
       size.max = s.stickerMax; size.value = s.sticker;
+      $<HTMLInputElement>('engraved-text').value = s.text;
+      $<HTMLInputElement>('text-enabled').checked = s.textEnabled;
+      $<HTMLInputElement>('text-color').value = s.textColor;
+      $<HTMLInputElement>('text-auto').checked = s.textAuto;
       $<HTMLInputElement>('ring_deg').value = s.ringDeg;
       $<HTMLInputElement>('relief').value = s.relief;
       $<HTMLInputElement>('contrast').value = s.contrast;
