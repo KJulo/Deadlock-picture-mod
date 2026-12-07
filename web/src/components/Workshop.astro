@@ -34,7 +34,7 @@ const shapes = (Object.keys(shapeIcons) as (keyof typeof shapeIcons)[])
 // Ready-made picture for people without a photo in mind: the sample cat.
 const templates = [[w.templates.cat, '/sample.jpg']];
 // Runtime strings for the script below.
-const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal }, status: t.status, errors: t.errors };
+const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal, photoColor: w.photoColor }, status: t.status, errors: t.errors };
 ---
 <section id="taller" class="workshop wrap" aria-labelledby="taller-title" data-messages={JSON.stringify(messages)}>
   <h1 id="taller-title" class="visually-hidden">{w.title}</h1>
@@ -169,8 +169,10 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
 
       <li class="act">
         <h3><span class="numeral" aria-hidden="true">03</span> {w.colors}</h3>
+        <button type="button" class="tool" id="auto-colors" disabled>{w.autoColors}</button>
         <fieldset class="swatches">
           <legend class="caps">{w.background}</legend>
+          <span id="bg-suggestions" class="photo-swatches"></span>
           {backgrounds.map(([name, hex], i) => (
             <label class="swatch" title={name}>
               <input type="radio" name="bg" value={hex} checked={i === 0} />
@@ -184,6 +186,7 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
         </fieldset>
         <fieldset class="swatches" id="ring-colors">
           <legend class="caps">{w.ring}</legend>
+          <span id="ring-suggestions" class="photo-swatches"></span>
           {rings.map(([name, hex], i) => (
             <label class="swatch" title={name}>
               <input type="radio" name="ring" value={hex} checked={i === 0} />
@@ -276,6 +279,7 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
 <script>
   import { createApi } from '../lib/preview/api.js';
   import { FINISHES, matchFinish } from '../lib/finishes.js';
+  import { extractPalette, autoColors } from '../lib/palette.js';
 
   // Localized strings, rendered into the section by the server (see `messages` above).
   const M: { workshop: Record<string, string>; status: Record<string, string>; errors: Record<string, string> } =
@@ -383,7 +387,8 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
     selected = i; const s = seals[i]; if (!s) return;
     photo = s.file; Object.assign(frame,s.frame); zoomInput.value = String(frame.zoom); turnInput.value = String(frame.turn);
     syncOutputs(); syncModPlaceholder();
-    if (pic.src) URL.revokeObjectURL(pic.src); pic.onload = drawSeal; pic.src = URL.createObjectURL(photo); renderSeals();
+    clearPhotoPalette();
+    if (pic.src) URL.revokeObjectURL(pic.src); pic.onload = photoLoaded; pic.src = URL.createObjectURL(photo); renderSeals();
   }
   $('add-seal').addEventListener('click', () => {
     if (!photo || seals.length >= 32) return;
@@ -686,6 +691,50 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
   const zoomInput = $<HTMLInputElement>('zoom');
   const turnInput = $<HTMLInputElement>('turn');
 
+  let photoPalette: ReturnType<typeof extractPalette> = { colors: [], centre: null };
+  function clearPhotoPalette() {
+    photoPalette = { colors: [], centre: null };
+    $('bg-suggestions').replaceChildren(); $('ring-suggestions').replaceChildren();
+    $<HTMLButtonElement>('auto-colors').disabled = true;
+  }
+  function setPhotoColor(name: 'bg' | 'ring', color: string) {
+    const input = $<HTMLInputElement>(`${name}-custom`);
+    input.value = color;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+  function photoLoaded() {
+    drawSeal();
+    const canvas = document.createElement('canvas');
+    const scale = 64 / Math.max(pic.naturalWidth, pic.naturalHeight);
+    canvas.width = Math.max(1, Math.round(pic.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(pic.naturalHeight * scale));
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return;
+    ctx.drawImage(pic, 0, 0, canvas.width, canvas.height);
+    photoPalette = extractPalette(ctx.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height);
+    for (const name of ['bg', 'ring'] as const) {
+      const container = $(`${name}-suggestions`);
+      container.replaceChildren();
+      photoPalette.colors.forEach((color: string) => {
+        const button = document.createElement('button');
+        button.type = 'button'; button.className = 'photo-swatch';
+        button.style.backgroundColor = color;
+        button.title = `${M.workshop.photoColor} ${color}`;
+        button.setAttribute('aria-label', button.title);
+        button.addEventListener('click', () => setPhotoColor(name, color));
+        container.append(button);
+      });
+    }
+    $<HTMLButtonElement>('auto-colors').disabled = !photoPalette.colors.length;
+  }
+  $('auto-colors').addEventListener('click', () => {
+    const pair = autoColors(photoPalette);
+    if (!pair) return;
+    checkpoint();
+    setPhotoColor('bg', pair.background);
+    setPhotoColor('ring', pair.ring);
+  });
+
   function syncOutputs() {
     $('out-zoom').textContent = `${(+zoomInput.value).toFixed(2)}×`;
     $('out-turn').textContent = `${Math.round(+turnInput.value)}°`;
@@ -836,8 +885,9 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
     turnInput.value = '0';
     syncOutputs();
     syncModPlaceholder();
+    clearPhotoPalette();
     if (pic.src) URL.revokeObjectURL(pic.src);
-    pic.onload = drawSeal;
+    pic.onload = photoLoaded;
     pic.src = URL.createObjectURL(file);
     if (!seals.length) {
       resetSeals();
@@ -1232,6 +1282,10 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
   .layout-name { font: 600 1rem/1.1 var(--font-caps); text-transform: uppercase; letter-spacing: 0.03em; }
   .sticker-opts { margin-top: 18px; display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 
+  .photo-swatches { display: contents; }
+  :global(.photo-swatch) { width: 30px; height: 30px; border-radius: 50%; border: 2px solid var(--cream-2); cursor: pointer; }
+  :global(.photo-swatch:focus-visible) { outline: 2px solid var(--gold-bright); outline-offset: 5px; }
+  #auto-colors { margin-bottom: 16px; }
   .swatches { border: 0; margin: 0 0 16px; padding: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
   .swatch { position: relative; cursor: pointer; }
   .swatch input[type='radio'] { position: absolute; opacity: 0; }
