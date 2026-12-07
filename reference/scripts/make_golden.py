@@ -154,7 +154,12 @@ PHOTO_CASES = {
                                  bg_color=(200, 30, 60), contrast=1.0, saturation=1.0),
     "twice_ortho": PhotoParams(layout="twice", projection="ortho", ring_deg=6,
                                ring_color=(10, 250, 10)),
-    "wrap_mirror": PhotoParams(layout="wrap"),
+    "wrap_mirror": PhotoParams(layout="wrap", back="mirror"),
+    "wrap_reflect": PhotoParams(layout="wrap"),
+    "wrap_reflect_flip": PhotoParams(layout="wrap", back="reflect-flip"),
+    "wrap_fade": PhotoParams(layout="wrap", back="fade"),
+    "wrap_reflect_ortho": PhotoParams(layout="wrap", back="reflect", projection="ortho"),
+    "wrap_fade_ortho": PhotoParams(layout="wrap", back="fade", projection="ortho"),
     "wrap_flip": PhotoParams(layout="wrap", back="flip", contrast=1.3, saturation=0.6),
     "wrap_color_alpha": PhotoParams(layout="wrap", back="color", color_alpha=0.5),
 }

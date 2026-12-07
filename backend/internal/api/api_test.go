@@ -111,8 +111,45 @@ func TestHealthAndDefaults(t *testing.T) {
 		MaxUploadBytes int64 `json:"max_upload_bytes"`
 	}
 	json.Unmarshal(rec.Body.Bytes(), &d)
-	if rec.Code != 200 || d.Params.Layout != "cube6" || d.MaxUploadBytes != 1<<20 {
+	if rec.Code != 200 || d.Params.Layout != "cube6" || d.Params.Back != "reflect" || d.MaxUploadBytes != 1<<20 {
 		t.Errorf("defaults %d %+v", rec.Code, d)
+	}
+}
+
+func TestWrapBackModes(t *testing.T) {
+	var got photo.Params
+	h := newServer(t, fakeBuild(&got))
+	for _, mode := range []string{"reflect", "reflect-flip", "fade", "extend", "mirror", "flip", "color"} {
+		t.Run(mode, func(t *testing.T) {
+			rec := do(h, upload(t, "/api/build", testPhoto(t), `{"layout":"wrap","back":"`+mode+`"}`))
+			if rec.Code != 200 || got.Back != mode {
+				t.Fatalf("status %d, back %q: %s", rec.Code, got.Back, rec.Body.String())
+			}
+		})
+	}
+	rec := do(h, upload(t, "/api/build", testPhoto(t), `{"layout":"wrap","back":"invalid"}`))
+	if rec.Code != 400 {
+		t.Fatalf("invalid back: %d", rec.Code)
+	}
+}
+
+func TestStripLayoutAPI(t *testing.T) {
+	var got photo.Params
+	h := newServer(t, fakeBuild(&got))
+	rec := do(h, upload(t, "/api/build", testPhoto(t), `{"layout":"strip","strip_repeat":6,"strip_gap":0.2,"sticker_deg":30}`))
+	if rec.Code != 200 || got.Layout != "strip" || got.StripRepeat != 6 || got.StripGap != 0.2 || got.StickerDeg != 30 {
+		t.Fatalf("status %d, got %+v: %s", rec.Code, got, rec.Body.String())
+	}
+	for _, bad := range []string{
+		`{"layout":"strip","strip_repeat":1}`,
+		`{"layout":"strip","strip_repeat":13}`,
+		`{"layout":"strip","strip_gap":-0.1}`,
+		`{"layout":"strip","strip_gap":0.6}`,
+	} {
+		rec := do(h, upload(t, "/api/build", testPhoto(t), bad))
+		if rec.Code != 400 {
+			t.Fatalf("bad %s: status %d", bad, rec.Code)
+		}
 	}
 }
 
@@ -629,5 +666,22 @@ func TestClientIP(t *testing.T) {
 				t.Errorf("clientIP = %q, want %q", got, c.want)
 			}
 		})
+	}
+}
+
+func TestTextParamsValidation(t *testing.T) {
+	h := newServer(t, nil)
+	for _, tc := range []struct {
+		params string
+		want   int
+	}{
+		{`{"text":"Muñeca","text_color":[1,2,3]}`, 200},
+		{`{"text":"abcdefghijklmnopq"}`, 400},
+		{`{"text":"bad\ntext"}`, 400},
+	} {
+		rec := do(h, upload(t, "/api/texture?size=256", testPhoto(t), tc.params))
+		if rec.Code != tc.want {
+			t.Errorf("%s: got %d: %s", tc.params, rec.Code, rec.Body.String())
+		}
 	}
 }

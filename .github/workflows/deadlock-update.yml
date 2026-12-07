@@ -1,0 +1,46 @@
+# Daily check: did Deadlock update on Steam since the build recorded in docs/deadlock-build.json?
+# If so, open (or comment on the open) `deadlock-update` issue with the checklist to re-verify the
+# base files. Nothing is committed: once verified, record the new build with
+# `python3 reference/scripts/deadlock_update.py steam --write` and commit it by hand.
+name: deadlock-update
+on:
+  schedule:
+    - cron: "17 9 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+concurrency:
+  group: deadlock-update
+  cancel-in-progress: false
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - id: steam
+        run: >-
+          python3 reference/scripts/deadlock_update.py steam
+          --tracked docs/deadlock-build.json
+          --github-output "$GITHUB_OUTPUT"
+          --issue-body "$RUNNER_TEMP/issue.md"
+      - if: steps.steam.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          KEY: ${{ steps.steam.outputs.key }}
+        run: |
+          set -euo pipefail
+          gh label create deadlock-update --color D93F0B \
+            --description "Deadlock updated on Steam: re-check the base files" 2>/dev/null || true
+          num=$(gh issue list --label deadlock-update --state open --limit 1 --json number --jq '.[0].number // empty')
+          if [ -z "$num" ]; then
+            gh issue create --title "Deadlock updated: re-check the base files" \
+              --label deadlock-update --body-file "$RUNNER_TEMP/issue.md"
+          elif gh issue view "$num" --json body,comments --jq '[.body, .comments[].body] | join("\n")' \
+              | grep -F "deadlock-build:$KEY -->" >/dev/null; then
+            echo "issue #$num already reports $KEY"
+          else
+            gh issue comment "$num" --body-file "$RUNNER_TEMP/issue.md"
+          fi

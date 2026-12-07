@@ -12,8 +12,8 @@ const backgrounds = [
   [sw.blood, '#6e1f1f'], [sw.bone, '#d9cfb8'], [sw.onyx, '#151515'],
 ];
 const rings = [[sw.bone, '#ebebeb'], [sw.brass, '#c9a45c'], [sw.onyx, '#141414'], [sw.soul, '#29ffc9']];
-const layouts = (['cube6', 'twice', 'wrap', 'single'] as const).map((value) => ({ value, ...w.layouts[value] }));
-const backModes = (['mirror', 'flip', 'color'] as const).map((value) => ({ value, ...w.backModes[value] }));
+const layouts = (['cube6', 'twice', 'wrap', 'single', 'strip'] as const).map((value) => ({ value, ...w.layouts[value] }));
+const backModes = (['reflect', 'reflect-flip', 'fade', 'color', 'extend'] as const).map((value) => ({ value, ...w.backModes[value] }));
 const finishes = FINISH_NAMES.map((value) => ({ value, ...w.finishes[value] }));
 // 3D shapes (backend mesh.ShapeNames). Each shape picks its own texture layout.
 const shapeIcons = {
@@ -34,7 +34,7 @@ const shapes = (Object.keys(shapeIcons) as (keyof typeof shapeIcons)[])
 // Ready-made picture for people without a photo in mind: the sample cat.
 const templates = [[w.templates.cat, '/sample.jpg']];
 // Runtime strings for the script below.
-const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal }, status: t.status, errors: t.errors };
+const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal, photoColor: w.photoColor, stickerSize: w.stickerSize, stripHeight: w.stripHeight }, status: t.status, errors: t.errors };
 ---
 <section id="taller" class="workshop wrap" aria-labelledby="taller-title" data-messages={JSON.stringify(messages)}>
   <h1 id="taller-title" class="visually-hidden">{w.title}</h1>
@@ -119,6 +119,10 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
               <button type="button" class="tool" id="turn-right" title={w.turnRight} aria-label={w.turnRight}>↻</button>
               <button type="button" class="tool wide" id="frame-reset">{w.reset}</button>
             </div>
+            <div class="bg-remove-row">
+              <button type="button" class="tool" id="bg-remove" aria-pressed="false" title={w.removeBgNote}>{w.removeBg}</button>
+              <span class="hint bg-remove-status" id="bg-remove-status" role="status" aria-live="polite" hidden></span>
+            </div>
           </div>
         </div>
       </li>
@@ -146,14 +150,23 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
                 {l.value === 'twice' && (<g class="seal"><circle cx="24" cy="24" r="12" /></g>)}
                 {l.value === 'wrap' && (<g class="seal"><ellipse cx="24" cy="24" rx="21" ry="21" /></g>)}
                 {l.value === 'single' && (<g class="seal"><path d="M24 3a21 21 0 0 1 0 42Z" /></g>)}
+                {l.value === 'strip' && (<g class="seal"><rect x="6.5" y="16" width="9" height="16" rx="1.5" /><rect x="17.5" y="16" width="13" height="16" rx="1.5" /><rect x="32.5" y="16" width="9" height="16" rx="1.5" /></g>)}
               </svg>
               <span class="layout-name">{l.name}</span>
             </label>
           ))}
         </fieldset>
         <div class="sticker-opts" id="sticker-opts">
+          <label class="range" id="strip-repeat-wrap" hidden>
+            <span class="range-head"><span class="caps">{w.stripRepeat}</span><output id="out-strip_repeat" for="strip_repeat">4×</output></span>
+            <input type="range" id="strip_repeat" min="2" max="12" step="1" value="4" />
+          </label>
+          <label class="range" id="strip-gap-wrap" hidden>
+            <span class="range-head"><span class="caps">{w.stripGap}</span><output id="out-strip_gap" for="strip_gap">0%</output></span>
+            <input type="range" id="strip_gap" min="0" max="0.5" step="0.02" value="0" />
+          </label>
           <label class="range">
-            <span class="range-head"><span class="caps">{w.stickerSize}</span><output id="out-sticker_deg" for="sticker_deg">40°</output></span>
+            <span class="range-head"><span class="caps" id="sticker-size-label">{w.stickerSize}</span><output id="out-sticker_deg" for="sticker_deg">40°</output></span>
             <input type="range" id="sticker_deg" min="20" max="45" step="1" value="40" />
           </label>
           <label class="range">
@@ -169,8 +182,10 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
 
       <li class="act">
         <h3><span class="numeral" aria-hidden="true">03</span> {w.colors}</h3>
+        <button type="button" class="tool" id="auto-colors" disabled>{w.autoColors}</button>
         <fieldset class="swatches">
           <legend class="caps">{w.background}</legend>
+          <span id="bg-suggestions" class="photo-swatches"></span>
           {backgrounds.map(([name, hex], i) => (
             <label class="swatch" title={name}>
               <input type="radio" name="bg" value={hex} checked={i === 0} />
@@ -184,6 +199,7 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
         </fieldset>
         <fieldset class="swatches" id="ring-colors">
           <legend class="caps">{w.ring}</legend>
+          <span id="ring-suggestions" class="photo-swatches"></span>
           {rings.map(([name, hex], i) => (
             <label class="swatch" title={name}>
               <input type="radio" name="ring" value={hex} checked={i === 0} />
@@ -195,6 +211,12 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
             <span class="visually-hidden">{w.otherRing}</span>
           </label>
         </fieldset>
+
+        <label class="mod-name"><span class="caps">{w.textEnabled}</span><input type="checkbox" id="text-enabled" /></label>
+        <label class="mod-name"><span class="caps">{w.textLabel}</span><input type="text" id="engraved-text" maxlength="16" autocomplete="off" /></label>
+        <label class="mod-name"><span class="caps">{w.textColor}</span><input type="color" id="text-color" value="#141414" /></label>
+        <label class="mod-name"><span class="caps">{w.textAuto}</span><input type="checkbox" id="text-auto" checked /></label>
+        <p class="hint">{w.textHint}</p>
 
         <fieldset class="finish-opts" id="finish">
           <legend class="caps">{w.finish}</legend>
@@ -276,6 +298,8 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
 <script>
   import { createApi } from '../lib/preview/api.js';
   import { FINISHES, matchFinish } from '../lib/finishes.js';
+  import { extractPalette, autoColors } from '../lib/palette.js';
+  import { createBgRemover, classifyBgError } from '../lib/bgremove.js';
 
   // Localized strings, rendered into the section by the server (see `messages` above).
   const M: { workshop: Record<string, string>; status: Record<string, string>; errors: Record<string, string> } =
@@ -364,26 +388,27 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
   }
   function renderSeals() {
     const list = $('seal-list'); list.replaceChildren();
-    list.hidden = isWrap();
-    $('add-seal').hidden = isWrap() || isMedallions();
-    $('apply-all').hidden = isWrap() || seals.length <= 1;
-    $('move-limit').hidden = !isWrap() && !isMedallions();
-    $('legend-move').hidden = isWrap() || isMedallions();
+    list.hidden = noSeals();
+    $('add-seal').hidden = noSeals() || isMedallions();
+    $('apply-all').hidden = noSeals() || seals.length <= 1;
+    $('move-limit').hidden = !noSeals() && !isMedallions();
+    $('legend-move').hidden = noSeals() || isMedallions();
     seals.forEach((s,i) => {
       const button = document.createElement('button'); button.type = 'button'; button.className = 'seal-choice';
       button.setAttribute('aria-label', `${M.workshop.sealName} ${i+1}`); button.setAttribute('aria-pressed', String(i === selected));
-      const img = document.createElement('img'); const url = URL.createObjectURL(s.file); img.src = url; img.onload = () => URL.revokeObjectURL(url); img.alt = ''; button.append(img, document.createTextNode(String(i+1)));
+      const img = document.createElement('img'); const url = URL.createObjectURL(displayBlob(s.file)); img.src = url; img.onload = () => URL.revokeObjectURL(url); img.alt = ''; if (bgRemoved.has(s.file)) img.style.backgroundColor = currentBgHex(); button.append(img, document.createTextNode(String(i+1)));
       button.onclick = () => selectSeal(i); list.append(button);
     });
     const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'tool'; remove.textContent = '×'; remove.title = M.workshop.deleteSeal; remove.setAttribute('aria-label', M.workshop.deleteSeal); remove.disabled = seals.length <= 1 || isMedallions();
     remove.onclick = () => { seals.splice(selected,1); selectSeal(Math.min(selected,seals.length-1)); refresh(); }; list.append(remove);
-    viewer?.setSeals(seals.map(s => s.dir), selected, +$<HTMLInputElement>('sticker_deg').value, !isMedallions() && !isWrap());
+    viewer?.setSeals(seals.map(s => s.dir), selected, +$<HTMLInputElement>('sticker_deg').value, !isMedallions() && !noSeals());
   }
   function selectSeal(i: number) {
     selected = i; const s = seals[i]; if (!s) return;
     photo = s.file; Object.assign(frame,s.frame); zoomInput.value = String(frame.zoom); turnInput.value = String(frame.turn);
     syncOutputs(); syncModPlaceholder();
-    if (pic.src) URL.revokeObjectURL(pic.src); pic.onload = drawSeal; pic.src = URL.createObjectURL(photo); renderSeals();
+    clearPhotoPalette();
+    loadPic(photo); syncBgRemoveUi(); if (!bgBusy) setBgStatus(''); renderSeals();
   }
   $('add-seal').addEventListener('click', () => {
     if (!photo || seals.length >= 32) return;
@@ -487,6 +512,9 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
   }
   const lod = () => +$<HTMLSelectElement>('opt-lod').value;
   const isMedallions = () => checked('shape') === 'medallions';
+  const isWrap = () => !isMedallions() && checked('layout') === 'wrap';
+  const isStrip = () => !isMedallions() && checked('layout') === 'strip';
+  const noSeals = () => isWrap() || isStrip();
   // medallions are the seals plus their ring, capped at 45° so neighbours never overlap
   const capDeg = () => Math.min(45, +$<HTMLInputElement>('sticker_deg').value + +$<HTMLInputElement>('ring_deg').value);
   const reloadMesh = async () => {
@@ -504,6 +532,80 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
     $('bg-custom').parentElement?.classList.toggle('on', bgCustom !== null);
     $('ring-custom').parentElement?.classList.toggle('on', ringCustom !== null);
   };
+  const currentBgHex = () => bgCustom ?? checked('bg') ?? '#18788c';
+
+  // --- client-side background removal (lazy-loaded on click; photo stays local) --------------
+  const bgRemover = createBgRemover();
+  let bgRemoved = new Set<Blob>();
+  let bgBusy = false;
+  const isBgRemoved = (b: Blob | null) => !!b && bgRemoved.has(b);
+  const displayBlob = (b: Blob) => (bgRemoved.has(b) ? bgRemover.getCachedCutout(b) ?? b : b);
+  const effectiveBlob = (b: Blob) => (bgRemoved.has(b) ? bgRemover.composite(b, currentBgHex()) : Promise.resolve(b));
+  const setBgStatus = (text = '', error = false) => {
+    const el = $('bg-remove-status');
+    el.textContent = text;
+    el.classList.toggle('error', error);
+    el.hidden = !text;
+  };
+  function syncBgRemoveUi() {
+    const btn = $<HTMLButtonElement>('bg-remove');
+    btn.disabled = bgBusy || !photo;
+    btn.setAttribute('aria-busy', String(bgBusy));
+    btn.setAttribute('aria-pressed', String(isBgRemoved(photo)));
+  }
+  function loadPic(blob: Blob) {
+    if (pic.src) URL.revokeObjectURL(pic.src);
+    pic.onload = photoLoaded; // drawSeal + palette (the cutout's transparent pixels are ignored)
+    pic.src = URL.createObjectURL(displayBlob(blob));
+  }
+  $('bg-remove').addEventListener('click', async () => {
+    if (!photo || bgBusy) return;
+    const target = photo;
+    if (bgRemoved.has(target)) {
+      bgRemoved.delete(target);
+      setBgStatus('');
+      syncBgRemoveUi();
+      loadPic(target);
+      renderSeals();
+      refresh();
+      return;
+    }
+    if (bgRemover.getCachedCutout(target)) {
+      bgRemoved.add(target);
+      setBgStatus('');
+      syncBgRemoveUi();
+      loadPic(target);
+      renderSeals();
+      refresh();
+      return;
+    }
+    bgBusy = true;
+    syncBgRemoveUi();
+    setBgStatus(msg('bgDownloading'));
+    try {
+      await bgRemover.getCutout(target, {
+        onProgress: ({ phase, percent }: { phase: string; percent: number | null }) => {
+          if (phase === 'download') {
+            setBgStatus(percent !== null ? msg('bgDownloadingPct', { pct: percent }) : msg('bgDownloading'));
+          } else {
+            setBgStatus(msg('bgRemoving'));
+          }
+        },
+      });
+      setBgStatus('');
+      if (photo === target || seals.some((s) => s.file === target)) {
+        bgRemoved.add(target);
+        if (photo === target) loadPic(target);
+        renderSeals();
+        refresh();
+      }
+    } catch (e: any) {
+      setBgStatus(msg(classifyBgError(e)), true);
+    } finally {
+      bgBusy = false;
+      syncBgRemoveUi();
+    }
+  });
 
   function defaultModSlug() {
     const shape = sanitizeSlug(checked('shape') ?? 'sphere') || 'sphere';
@@ -520,9 +622,11 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
 
   function params() {
     return {
-      seals: isWrap() ? [] : seals.map(s => ({photo: uniquePhotos().indexOf(s.file), dir:s.dir, roll_deg:0, center:[s.frame.x,s.frame.y], radius:0.5/s.frame.zoom, turn_deg:s.frame.turn})),
+      seals: noSeals() ? [] : seals.map(s => ({photo: uniquePhotos().indexOf(s.file), dir:s.dir, roll_deg:0, center:[s.frame.x,s.frame.y], radius:0.5/s.frame.zoom, turn_deg:s.frame.turn})),
       shape: checked('shape'),
       layout: isMedallions() ? 'cube6' : checked('layout'),
+      strip_repeat: +$<HTMLInputElement>('strip_repeat').value,
+      strip_gap: +$<HTMLInputElement>('strip_gap').value,
       center: [frame.x, frame.y],
       radius: 0.5 / frame.zoom,
       turn_deg: frame.turn,
@@ -531,7 +635,9 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
       relief: +$<HTMLInputElement>('relief').value,
       bg_color: hex(bgCustom ?? checked('bg') ?? '#18788c'),
       ring_color: hex(ringCustom ?? checked('ring') ?? '#ebebeb'),
-      back: checked('back') ?? 'mirror',
+      text: $<HTMLInputElement>('text-enabled').checked ? $<HTMLInputElement>('engraved-text').value : '',
+      text_color: $<HTMLInputElement>('text-auto').checked ? null : hex($<HTMLInputElement>('text-color').value),
+      back: checked('back') ?? 'reflect',
       contrast: +$<HTMLInputElement>('contrast').value,
       saturation: +$<HTMLInputElement>('saturation').value,
       roughness: +$<HTMLInputElement>('roughness').value,
@@ -547,11 +653,13 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
     if (size === PREVIEW_SIZE && !restoring) scheduleCheckpoint();
     inflight?.abort();
     const request = inflight = new AbortController();
-    const rawFiles = isWrap() ? [photo] : uniquePhotos(), values = params();
+    const rawFiles = noSeals() ? [photo] : uniquePhotos(), values = params();
     const needMesh = meshDirty;
     status(msg('rendering'));
     try {
-      const files = await Promise.all(rawFiles.map(previewBlob));
+      const resolved = await Promise.all(rawFiles.map(effectiveBlob));
+      if (request.signal.aborted) return;
+      const files = await Promise.all(resolved.map(previewBlob));
       if (request.signal.aborted) return;
       const [color, normal, nextMesh] = await Promise.all([
         api.texture(files, values, size, request.signal),
@@ -572,22 +680,40 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
   }
   const later = () => { clearTimeout(timer); timer = window.setTimeout(refresh, 250); };
 
+  const naturalStripDeg = (rep: number, gap: number) => Math.min(90, Math.max(5, Math.round((180 / rep) * (1 - gap))));
+  let prevLayout = checked('layout');
+  let prevStripRepeat = +$<HTMLInputElement>('strip_repeat').value;
+  let prevStripGap = +$<HTMLInputElement>('strip_gap').value;
   function syncLayout() {
-    const wrap = !isMedallions() && checked('layout') === 'wrap';
+    const layout = checked('layout');
+    const wrap = !isMedallions() && layout === 'wrap';
+    const strip = !isMedallions() && layout === 'strip';
     // one seal can grow to half the sphere (90°); two seals face each other (180° apart) and stop
-    // at 80°, leaving room for their rings; six seals stop at 45° so neighbours never meet
-    const single = !isMedallions() && checked('layout') === 'single';
-    const twice = !isMedallions() && checked('layout') === 'twice';
+    // at 80°, leaving room for their rings; six seals stop at 45° so neighbours never meet;
+    // strip spans 5°..90° (90° = pole-to-pole) and defaults to 1:1 tiles at (180/repeat)*(1-gap).
+    const single = !isMedallions() && layout === 'single';
+    const twice = !isMedallions() && layout === 'twice';
     const size = $<HTMLInputElement>('sticker_deg');
-    const max = single ? 90 : twice ? 80 : 45;
-    if (size.max !== String(max)) {
+    const min = strip ? 5 : 20;
+    const max = single || strip ? 90 : twice ? 80 : 45;
+    if (size.min !== String(min)) size.min = String(min);
+    if (size.max !== String(max) || (strip && prevLayout !== 'strip' && !restoring)) {
       size.max = String(max);
-      size.value = single ? '90' : String(Math.min(+size.value, twice ? max : 40));
+      if (!restoring) {
+        if (strip) size.value = String(naturalStripDeg(+$<HTMLInputElement>('strip_repeat').value, +$<HTMLInputElement>('strip_gap').value));
+        else if (single) size.value = '90';
+        else size.value = String(Math.min(+size.value, twice ? max : 40));
+      }
     }
+    prevLayout = layout;
     $('layouts').hidden = isMedallions(); // medallions are always the six seals
     $('sticker-opts').hidden = wrap;
+    $('strip-repeat-wrap').hidden = !strip;
+    $('strip-gap-wrap').hidden = !strip;
+    $('sticker-size-label').textContent = strip ? M.workshop.stripHeight : M.workshop.stickerSize;
     $('ring-colors').hidden = wrap;
     $('back-opts').hidden = !wrap;
+    $('seal').classList.toggle('square', strip);
     syncOutputs();
     renderSeals();
   }
@@ -631,7 +757,7 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
   document.querySelectorAll('input[name="layout"]').forEach((el) =>
     el.addEventListener('change', () => { resetSeals(); syncLayout(); later(); }));
   document.querySelectorAll('input[name="bg"]').forEach((el) =>
-    el.addEventListener('change', () => { bgCustom = null; syncCustomSwatches(); later(); }));
+    el.addEventListener('change', () => { bgCustom = null; syncCustomSwatches(); if (bgRemoved.size) { drawSeal(); renderSeals(); } later(); }));
   document.querySelectorAll('input[name="ring"]').forEach((el) =>
     el.addEventListener('change', () => { ringCustom = null; syncCustomSwatches(); drawSeal(); later(); }));
   document.querySelectorAll('input[name="back"]').forEach((el) => el.addEventListener('change', later));
@@ -639,6 +765,7 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
     bgCustom = (e.target as HTMLInputElement).value;
     document.querySelectorAll<HTMLInputElement>('input[name="bg"]').forEach((r) => (r.checked = false));
     syncCustomSwatches();
+    if (bgRemoved.size) { drawSeal(); renderSeals(); }
     later();
   });
   $<HTMLInputElement>('ring-custom').addEventListener('input', (e) => {
@@ -648,6 +775,7 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
     drawSeal();
     later();
   });
+  for (const id of ['text-enabled', 'engraved-text', 'text-color', 'text-auto']) $(id).addEventListener('input', later);
   for (const id of ['relief', 'contrast', 'saturation']) $(id).addEventListener('input', () => {
     syncOutputs();
     later();
@@ -677,6 +805,21 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
     if (isMedallions()) meshDirty = true;
     later();
   });
+  function stripControlChanged() {
+    const rep = +$<HTMLInputElement>('strip_repeat').value;
+    const gap = +$<HTMLInputElement>('strip_gap').value;
+    const size = $<HTMLInputElement>('sticker_deg');
+    if (+size.value === naturalStripDeg(prevStripRepeat, prevStripGap)) {
+      size.value = String(naturalStripDeg(rep, gap));
+    }
+    prevStripRepeat = rep;
+    prevStripGap = gap;
+    syncOutputs();
+    drawSeal();
+    later();
+  }
+  $('strip_repeat').addEventListener('input', stripControlChanged);
+  $('strip_gap').addEventListener('input', stripControlChanged);
 
   // --- photo + framing -----------------------------------------------------------------------
   // The seal editor shows what one seal will carry: drag moves the photo, the wheel or a pinch
@@ -686,9 +829,55 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
   const zoomInput = $<HTMLInputElement>('zoom');
   const turnInput = $<HTMLInputElement>('turn');
 
+  let photoPalette: ReturnType<typeof extractPalette> = { colors: [], centre: null };
+  function clearPhotoPalette() {
+    photoPalette = { colors: [], centre: null };
+    $('bg-suggestions').replaceChildren(); $('ring-suggestions').replaceChildren();
+    $<HTMLButtonElement>('auto-colors').disabled = true;
+  }
+  function setPhotoColor(name: 'bg' | 'ring', color: string) {
+    const input = $<HTMLInputElement>(`${name}-custom`);
+    input.value = color;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+  function photoLoaded() {
+    drawSeal();
+    const canvas = document.createElement('canvas');
+    const scale = 64 / Math.max(pic.naturalWidth, pic.naturalHeight);
+    canvas.width = Math.max(1, Math.round(pic.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(pic.naturalHeight * scale));
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return;
+    ctx.drawImage(pic, 0, 0, canvas.width, canvas.height);
+    photoPalette = extractPalette(ctx.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height);
+    for (const name of ['bg', 'ring'] as const) {
+      const container = $(`${name}-suggestions`);
+      container.replaceChildren();
+      photoPalette.colors.forEach((color: string) => {
+        const button = document.createElement('button');
+        button.type = 'button'; button.className = 'photo-swatch';
+        button.style.backgroundColor = color;
+        button.title = `${M.workshop.photoColor} ${color}`;
+        button.setAttribute('aria-label', button.title);
+        button.addEventListener('click', () => setPhotoColor(name, color));
+        container.append(button);
+      });
+    }
+    $<HTMLButtonElement>('auto-colors').disabled = !photoPalette.colors.length;
+  }
+  $('auto-colors').addEventListener('click', () => {
+    const pair = autoColors(photoPalette);
+    if (!pair) return;
+    checkpoint();
+    setPhotoColor('bg', pair.background);
+    setPhotoColor('ring', pair.ring);
+  });
+
   function syncOutputs() {
     $('out-zoom').textContent = `${(+zoomInput.value).toFixed(2)}×`;
     $('out-turn').textContent = `${Math.round(+turnInput.value)}°`;
+    $('out-strip_repeat').textContent = `${+$<HTMLInputElement>('strip_repeat').value}×`;
+    $('out-strip_gap').textContent = `${Math.round(+$<HTMLInputElement>('strip_gap').value * 100)}%`;
     $('out-sticker_deg').textContent = `${+$<HTMLInputElement>('sticker_deg').value}°`;
     $('out-ring_deg').textContent = `${+$<HTMLInputElement>('ring_deg').value}°`;
     $('out-relief').textContent = `${Math.round(+$<HTMLInputElement>('relief').value * 100)}%`;
@@ -701,6 +890,7 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
   syncOutputs();
   syncFinish();
   syncModPlaceholder();
+  syncBgRemoveUi();
 
   function drawSeal() {
     const dpr = devicePixelRatio || 1;
@@ -709,12 +899,15 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
     if (seal.width !== size) seal.width = seal.height = size;
     const ctx = seal.getContext('2d')!;
     const R = size / 2;
+    const strip = isStrip();
     ctx.clearRect(0, 0, size, size);
     ctx.save();
-    ctx.beginPath();
-    ctx.arc(R, R, R, 0, 2 * Math.PI);
-    ctx.clip();
-    ctx.fillStyle = '#0e1719';
+    if (!strip) {
+      ctx.beginPath();
+      ctx.arc(R, R, R, 0, 2 * Math.PI);
+      ctx.clip();
+    }
+    ctx.fillStyle = isBgRemoved(photo) ? currentBgHex() : '#0e1719';
     ctx.fillRect(0, 0, size, size);
     if (pic.naturalWidth) {
       const w = pic.naturalWidth, h = pic.naturalHeight;
@@ -725,18 +918,30 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
       ctx.drawImage(pic, -frame.x * w, -frame.y * h);
     }
     ctx.restore();
-    // the ring as it will look (hidden for wrap, which has none)
-    const ringFrac = isWrap() ? 0 : +$<HTMLInputElement>('ring_deg').value / +$<HTMLInputElement>('sticker_deg').value;
+    // the ring as it will look (hidden for wrap, or continuous strip when pole-to-pole)
+    const deg = +$<HTMLInputElement>('sticker_deg').value;
+    const hasGap = strip && +$<HTMLInputElement>('strip_gap').value > 0;
+    const ringFrac = isWrap() || (strip && !hasGap && deg >= 90) ? 0 : +$<HTMLInputElement>('ring_deg').value / deg;
     if (ringFrac > 0) {
       const width = (R * ringFrac) / (1 + ringFrac);
-      ctx.lineWidth = width;
-      ctx.strokeStyle = ringCustom ?? checked('ring') ?? '#ebebeb';
-      ctx.beginPath();
-      ctx.arc(R, R, R - width / 2, 0, 2 * Math.PI);
-      ctx.stroke();
+      const col = ringCustom ?? checked('ring') ?? '#ebebeb';
+      if (strip && hasGap) {
+        ctx.lineWidth = width;
+        ctx.strokeStyle = col;
+        ctx.strokeRect(width / 2, width / 2, size - width, size - width);
+      } else if (strip) {
+        ctx.fillStyle = col;
+        ctx.fillRect(0, 0, size, width);
+        ctx.fillRect(0, size - width, size, width);
+      } else {
+        ctx.lineWidth = width;
+        ctx.strokeStyle = col;
+        ctx.beginPath();
+        ctx.arc(R, R, R - width / 2, 0, 2 * Math.PI);
+        ctx.stroke();
+      }
     }
   }
-  const isWrap = () => !isMedallions() && checked('layout') === 'wrap';
 
   function setFrame(change: Partial<typeof frame>) {
     Object.assign(frame, change);
@@ -814,7 +1019,7 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
       status(msg('tooBig', { size: (file.size / 1e6).toFixed(1), max: Math.round(maxBytes / (1 << 20)) }), true);
       return false;
     }
-    if (!isWrap() && !applyAll && seals.length) {
+    if (!noSeals() && !applyAll && seals.length) {
       const nextUnique = new Set(seals.map((s, i) => (i === selected ? file : s.file)));
       if (nextUnique.size > 6) {
         status(msg('tooManyPhotos'), true);
@@ -836,9 +1041,10 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
     turnInput.value = '0';
     syncOutputs();
     syncModPlaceholder();
-    if (pic.src) URL.revokeObjectURL(pic.src);
-    pic.onload = drawSeal;
-    pic.src = URL.createObjectURL(file);
+    clearPhotoPalette();
+    loadPic(file);
+    syncBgRemoveUi();
+    if (!bgBusy) setBgStatus('');
     if (!seals.length) {
       resetSeals();
     } else if (applyAll) {
@@ -909,8 +1115,9 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
   // Every committed change (the full-size re-render after it) records a snapshot of the whole
   // design. Undo and redo swap snapshots; reset goes back to the first one with the current photo.
   type Snapshot = {
-    seals: Seal[]; selected: number; shape?: string; layout?: string; bg?: string; bgCustom: string | null;
-    ring?: string; ringCustom: string | null; sticker: string; stickerMax: string; ringDeg: string; relief: string;
+    seals: Seal[]; selected: number; bgRemoved: Blob[]; shape?: string; layout?: string; stripRepeat: string; stripGap: string; bg?: string; bgCustom: string | null;
+    ring?: string; ringCustom: string | null; sticker: string; stickerMin: string; stickerMax: string; ringDeg: string; relief: string;
+    text: string; textEnabled: boolean; textColor: string; textAuto: boolean;
     back?: string; contrast: string; saturation: string; roughness: string; bgRoughness: string; metal: string;
   };
   const undoStack: Snapshot[] = [], redoStack: Snapshot[] = [];
@@ -924,14 +1131,17 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
     return id;
   };
   // what counts as a change (the selected seal alone does not)
-  const keyOf = (s: Snapshot) => JSON.stringify({ ...s, selected: 0, seals: s.seals.map(x => [x.dir, fileId(x.file), x.frame]) });
+  const keyOf = (s: Snapshot) => JSON.stringify({ ...s, selected: 0, bgRemoved: s.bgRemoved.map(fileId).sort((a, b) => a - b), seals: s.seals.map(x => [x.dir, fileId(x.file), x.frame]) });
 
   function take(): Snapshot {
     const size = $<HTMLInputElement>('sticker_deg');
     return {
-      seals: cloneSeals(seals), selected, shape: checked('shape'), layout: checked('layout'), bg: checked('bg'),
-      bgCustom, ring: checked('ring'), ringCustom, sticker: size.value, stickerMax: size.max,
+      seals: cloneSeals(seals), selected, bgRemoved: [...bgRemoved], shape: checked('shape'), layout: checked('layout'),
+      stripRepeat: $<HTMLInputElement>('strip_repeat').value, stripGap: $<HTMLInputElement>('strip_gap').value, bg: checked('bg'),
+      bgCustom, ring: checked('ring'), ringCustom, sticker: size.value, stickerMin: size.min, stickerMax: size.max,
       ringDeg: $<HTMLInputElement>('ring_deg').value, relief: $<HTMLInputElement>('relief').value,
+      text: $<HTMLInputElement>('engraved-text').value, textEnabled: $<HTMLInputElement>('text-enabled').checked,
+      textColor: $<HTMLInputElement>('text-color').value, textAuto: $<HTMLInputElement>('text-auto').checked,
       back: checked('back'), contrast: $<HTMLInputElement>('contrast').value,
       saturation: $<HTMLInputElement>('saturation').value, roughness: $<HTMLInputElement>('roughness').value,
       bgRoughness: $<HTMLInputElement>('bg_roughness').value, metal: $<HTMLInputElement>('metal').value,
@@ -963,14 +1173,22 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
       const setRadio = (name: string, value?: string) =>
         document.querySelectorAll<HTMLInputElement>(`input[name="${name}"]`).forEach((r) => (r.checked = r.value === value));
       setRadio('shape', s.shape); setRadio('layout', s.layout); setRadio('bg', s.bg ?? ''); setRadio('ring', s.ring ?? '');
-      setRadio('back', s.back ?? 'mirror');
+      setRadio('back', s.back ?? 'reflect');
       bgCustom = s.bgCustom;
       if (s.bgCustom) $<HTMLInputElement>('bg-custom').value = s.bgCustom;
       ringCustom = s.ringCustom;
       if (s.ringCustom) $<HTMLInputElement>('ring-custom').value = s.ringCustom;
       syncCustomSwatches();
       const size = $<HTMLInputElement>('sticker_deg');
-      size.max = s.stickerMax; size.value = s.sticker;
+      size.min = s.stickerMin; size.max = s.stickerMax; size.value = s.sticker;
+      $<HTMLInputElement>('strip_repeat').value = s.stripRepeat;
+      $<HTMLInputElement>('strip_gap').value = s.stripGap;
+      prevStripRepeat = +s.stripRepeat;
+      prevStripGap = +s.stripGap;
+      $<HTMLInputElement>('engraved-text').value = s.text;
+      $<HTMLInputElement>('text-enabled').checked = s.textEnabled;
+      $<HTMLInputElement>('text-color').value = s.textColor;
+      $<HTMLInputElement>('text-auto').checked = s.textAuto;
       $<HTMLInputElement>('ring_deg').value = s.ringDeg;
       $<HTMLInputElement>('relief').value = s.relief;
       $<HTMLInputElement>('contrast').value = s.contrast;
@@ -982,6 +1200,7 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
       wasSplit = splitRough();
       syncViewerUniforms();
       wasMedallions = isMedallions();
+      bgRemoved = new Set(s.bgRemoved);
       seals = cloneSeals(s.seals);
       syncLayout();
       selectSeal(Math.min(s.selected, seals.length - 1));
@@ -1042,7 +1261,8 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
     status(msg('forging'));
     try {
       const slug = modSlug();
-      const blob = await api.build(isWrap() ? [photo] : uniquePhotos(), params());
+      const files = await Promise.all((noSeals() ? [photo] : uniquePhotos()).map(effectiveBlob));
+      const blob = await api.build(files, params());
       const a = Object.assign(document.createElement('a'), {
         href: URL.createObjectURL(blob), download: `${slug}.vpk`,
       });
@@ -1181,9 +1401,13 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
     width: 100%; height: auto; aspect-ratio: 1; border-radius: 50%; touch-action: none; cursor: grab; display: block;
     box-shadow: 0 0 0 2px var(--gold), 0 0 0 6px var(--ink-1), 0 0 0 7px var(--gold-dim);
   }
+  .seal-edit.square { border-radius: 6px; }
   .seal-edit:active { cursor: grabbing; }
   .frame-tools { display: grid; gap: 12px; }
   .frame-buttons { display: flex; gap: 8px; }
+  .bg-remove-row { display: grid; gap: 6px; justify-items: start; }
+  .bg-remove-status { font-size: 0.88rem; }
+  .bg-remove-status.error { color: var(--danger); }
   .tool {
     min-width: 40px; height: 38px; padding: 0 12px; cursor: pointer;
     font: 600 1.05rem var(--font-caps); letter-spacing: 0.04em; text-transform: uppercase;
@@ -1191,6 +1415,7 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
     transition: border-color 0.2s, color 0.2s, background 0.2s;
   }
   .tool:hover:not(:disabled) { border-color: var(--gold); color: var(--gold-bright); }
+  .tool[aria-pressed="true"] { border-color: var(--gold); color: var(--gold-bright); background: rgba(196, 156, 71, 0.14); }
   .tool:disabled { opacity: 0.4; cursor: not-allowed; }
   #turn-left, #turn-right { font-family: var(--font-body); font-size: 1.15rem; }
   @media (max-width: 520px) { .framing { grid-template-columns: 1fr; justify-items: center; } .seal-edit { max-width: 220px; } .frame-tools { width: 100%; } }
@@ -1222,16 +1447,20 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
   .shape:has(input:checked) svg { fill: var(--soul); stroke: var(--ink-1); filter: drop-shadow(0 0 6px rgba(41, 255, 201, 0.5)); }
   .shape:has(input:focus-visible), .layout:has(input:focus-visible) { outline: 2px solid var(--gold-bright); outline-offset: 2px; }
   .layouts legend, .swatches legend { margin-bottom: 8px; color: var(--cream-2); }
-  .layouts { border: 0; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
-  .layout { padding: 12px 8px; }
+  .layouts { border: 0; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+  .layout { padding: 12px 6px; }
   .layout svg { width: 46px; height: 46px; }
   .layout .ball { fill: var(--ink-3); stroke: var(--muted); }
-  .layout .seal circle, .layout .seal ellipse, .layout .seal path { fill: var(--cream-2); stroke: var(--ink-1); stroke-width: 1; }
+  .layout .seal circle, .layout .seal ellipse, .layout .seal path, .layout .seal rect { fill: var(--cream-2); stroke: var(--ink-1); stroke-width: 1; }
   .layout:has(input:checked) .ball { stroke: var(--gold); }
-  .layout:has(input:checked) .seal circle, .layout:has(input:checked) .seal ellipse, .layout:has(input:checked) .seal path { fill: var(--soul); }
+  .layout:has(input:checked) .seal circle, .layout:has(input:checked) .seal ellipse, .layout:has(input:checked) .seal path, .layout:has(input:checked) .seal rect { fill: var(--soul); }
   .layout-name { font: 600 1rem/1.1 var(--font-caps); text-transform: uppercase; letter-spacing: 0.03em; }
   .sticker-opts { margin-top: 18px; display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 
+  .photo-swatches { display: contents; }
+  :global(.photo-swatch) { width: 30px; height: 30px; border-radius: 50%; border: 2px solid var(--cream-2); cursor: pointer; }
+  :global(.photo-swatch:focus-visible) { outline: 2px solid var(--gold-bright); outline-offset: 5px; }
+  #auto-colors { margin-bottom: 16px; }
   .swatches { border: 0; margin: 0 0 16px; padding: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
   .swatch { position: relative; cursor: pointer; }
   .swatch input[type='radio'] { position: absolute; opacity: 0; }

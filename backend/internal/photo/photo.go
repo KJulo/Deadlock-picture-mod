@@ -11,6 +11,7 @@
 //	twice  2 stickers, front (+X) and back (-X)
 //	wrap   one photo wrapped around the whole sphere (front +X, back per Params.Back)
 //	single one sticker at the front (+X); sticker_deg up to 90 sets how much of the sphere it covers
+//	strip  horizontal band repeating the photo StripRepeat times around the equator; sticker_deg sets band half-height
 package photo
 
 import (
@@ -19,6 +20,8 @@ import (
 	"math"
 	"runtime"
 	"sync"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/KJulo/Deadlock-picture-mod/backend/internal/mesh"
 )
@@ -63,17 +66,21 @@ type Seal struct {
 
 type Params struct {
 	Seals       []Seal     `json:"seals,omitempty"`
-	Variant     string     `json:"variant"`     // sphere (our sphere) | cage (the original model)
-	Shape       string     `json:"shape"`       // sphere variant only: mesh.ShapeNames or "medallions"
-	Layout      string     `json:"layout"`      // cube6 | twice | wrap | single (sphere only)
-	Center      [2]float64 `json:"center"`      // photo point (0..1) placed at each sticker's centre
-	Radius      float64    `json:"radius"`      // photo disc radius, fraction of the shorter side
-	Projection  string     `json:"projection"`  // equidistant | ortho
-	StickerDeg  float64    `json:"sticker_deg"` // angular radius of each sticker
-	RingDeg     float64    `json:"ring_deg"`    // ring width around stickers (0 = none)
+	Variant     string     `json:"variant"`      // sphere (our sphere) | cage (the original model)
+	Shape       string     `json:"shape"`        // sphere variant only: mesh.ShapeNames or "medallions"
+	Layout      string     `json:"layout"`       // cube6 | twice | wrap | single | strip (sphere only)
+	StripRepeat int        `json:"strip_repeat"` // horizontal repetitions for strip layout (2..12)
+	StripGap    float64    `json:"strip_gap"`    // fraction of each strip tile left as gap (0..0.5)
+	Center      [2]float64 `json:"center"`       // photo point (0..1) placed at each sticker's centre
+	Radius      float64    `json:"radius"`       // photo disc radius, fraction of the shorter side
+	Projection  string     `json:"projection"`   // equidistant | ortho
+	StickerDeg  float64    `json:"sticker_deg"`  // angular radius of each sticker
+	RingDeg     float64    `json:"ring_deg"`     // ring width around stickers (0 = none)
+	Text        string     `json:"text"`
+	TextColor   *[3]uint8  `json:"text_color,omitempty"` // nil selects contrast with the ring
 	RingColor   [3]uint8   `json:"ring_color"`
 	BgColor     [3]uint8   `json:"bg_color"`
-	Back        string     `json:"back"`                   // wrap only: mirror | flip | color
+	Back        string     `json:"back"`                   // wrap only; mirror is a deprecated alias for extend
 	ColorAlpha  float64    `json:"color_alpha"`            // colour texture alpha; 0 renders black in game
 	Roughness   float64    `json:"roughness"`              // seals (photo + ring)
 	BgRoughness *float64   `json:"bg_roughness,omitempty"` // background; nil = same as Roughness
@@ -87,9 +94,9 @@ type Params struct {
 // DefaultParams matches PhotoParams() in the python reference.
 func DefaultParams() Params {
 	return Params{
-		Variant: "sphere", Shape: "sphere", Layout: "cube6", Center: [2]float64{0.5, 0.5}, Radius: 0.5, Projection: "equidistant",
+		Variant: "sphere", Shape: "sphere", Layout: "cube6", StripRepeat: 4, Center: [2]float64{0.5, 0.5}, Radius: 0.5, Projection: "equidistant",
 		StickerDeg: 40, RingDeg: 3, RingColor: [3]uint8{235, 235, 235}, BgColor: [3]uint8{24, 120, 140},
-		Back: "mirror", ColorAlpha: 1, Roughness: 0.69, Contrast: 1.05, Saturation: 1.10,
+		Back: "reflect", ColorAlpha: 1, Roughness: 0.69, Contrast: 1.05, Saturation: 1.10,
 	}
 }
 
@@ -101,11 +108,15 @@ func (p Params) Validate() error {
 		return fmt.Errorf("%w: unknown variant %q", ErrBadParams, p.Variant)
 	case !validShape(p.Shape):
 		return fmt.Errorf("%w: unknown shape %q", ErrBadParams, p.Shape)
-	case p.Layout != "cube6" && p.Layout != "twice" && p.Layout != "wrap" && p.Layout != "single":
+	case p.Layout != "cube6" && p.Layout != "twice" && p.Layout != "wrap" && p.Layout != "single" && p.Layout != "strip":
 		return fmt.Errorf("%w: unknown layout %q", ErrBadParams, p.Layout)
+	case p.StripRepeat < 2 || p.StripRepeat > 12:
+		return fmt.Errorf("%w: strip_repeat must be within 2..12", ErrBadParams)
+	case !in(p.StripGap, 0, 0.5):
+		return fmt.Errorf("%w: strip_gap must be within 0..0.5", ErrBadParams)
 	case p.Projection != "equidistant" && p.Projection != "ortho":
 		return fmt.Errorf("%w: unknown projection %q", ErrBadParams, p.Projection)
-	case p.Back != "mirror" && p.Back != "flip" && p.Back != "color":
+	case p.Back != "reflect" && p.Back != "reflect-flip" && p.Back != "fade" && p.Back != "extend" && p.Back != "mirror" && p.Back != "flip" && p.Back != "color":
 		return fmt.Errorf("%w: unknown back %q", ErrBadParams, p.Back)
 	case !in(p.Center[0], 0, 1) || !in(p.Center[1], 0, 1):
 		return fmt.Errorf("%w: center must be within 0..1", ErrBadParams)
@@ -127,6 +138,14 @@ func (p Params) Validate() error {
 		return fmt.Errorf("%w: rotation_deg must be within -360..360", ErrBadParams)
 	case !in(p.TurnDeg, -360, 360):
 		return fmt.Errorf("%w: turn_deg must be within -360..360", ErrBadParams)
+	}
+	if utf8.RuneCountInString(p.Text) > 16 || !utf8.ValidString(p.Text) {
+		return fmt.Errorf("%w: text must contain at most 16 printable characters", ErrBadParams)
+	}
+	for _, r := range p.Text {
+		if !unicode.IsPrint(r) {
+			return fmt.Errorf("%w: text must contain only printable characters", ErrBadParams)
+		}
 	}
 	if len(p.Seals) > 32 {
 		return fmt.Errorf("%w: too many seals", ErrBadParams)
@@ -306,6 +325,12 @@ func sphereTexturePhotos(photos []*RGB, p Params, size int, atlas bool) (*image.
 	out := image.NewNRGBA(image.Rect(0, 0, size, size))
 	front := sticker{vec{1, 0, 0}, vec{0, 0, 1}}
 	texel := stickerTexelPhotos(photos, p)
+	lettering := newLettering(p)
+	stripHalfLon := math.Pi / float64(p.StripRepeat)
+	stripPeriod := 2 * stripHalfLon
+	stripPhotoHalfLon := stripHalfLon * (1 - p.StripGap)
+	stripHalfLat := p.StickerDeg * math.Pi / 180
+	stripRingRad := p.RingDeg * math.Pi / 180
 
 	parallelRows(size, func(row0, row1 int) {
 		for row := row0; row < row1; row++ {
@@ -321,9 +346,13 @@ func sphereTexturePhotos(photos []*RGB, p Params, size int, atlas bool) (*image.
 
 				var px [3]float64
 				if p.Layout == "wrap" {
-					sx, sy, _ := discCoords(d, front, math.Pi/2, p.Projection)
 					back := d[0] < 0
-					if back && p.Back == "flip" {
+					mapped := d
+					if back && (p.Back == "reflect" || p.Back == "reflect-flip" || p.Back == "fade") {
+						mapped[0] = -mapped[0]
+					}
+					sx, sy, _ := discCoords(mapped, front, math.Pi/2, p.Projection)
+					if back && (p.Back == "flip" || p.Back == "reflect-flip") {
 						sx = -sx
 					}
 					if back && p.Back == "color" {
@@ -331,9 +360,38 @@ func sphereTexturePhotos(photos []*RGB, p Params, size int, atlas bool) (*image.
 					} else {
 						x, y := at(sx, sy)
 						px = sampleBilinear(photo, x, y)
+						if back && p.Back == "fade" {
+							ang := math.Atan2(math.Hypot(d[1], d[2]), d[0])
+							t := math.Max(0, math.Min(1, (ang-math.Pi/2)/(math.Pi/6)))
+							t = t * t * (3 - 2*t)
+							for k := range px {
+								px[k] = px[k]*(1-t) + float64(p.BgColor[k])*t
+							}
+						}
+					}
+				} else if p.Layout == "strip" {
+					lon := math.Atan2(d[1], d[0])
+					localLon := math.Remainder(lon, stripPeriod)
+					absLon := math.Abs(localLon)
+					lat := math.Asin(math.Max(-1, math.Min(1, d[2])))
+					absLat := math.Abs(lat)
+					if absLon <= stripPhotoHalfLon && absLat <= stripHalfLat {
+						x, y := at(localLon/stripPhotoHalfLon, lat/stripHalfLat)
+						px = sampleBilinear(photo, x, y)
+					} else {
+						dx := math.Max(0, absLon-stripPhotoHalfLon) * math.Cos(lat)
+						dy := math.Max(0, absLat-stripHalfLat)
+						if stripRingRad > 0 && math.Hypot(dx, dy) <= stripRingRad {
+							px = [3]float64{float64(p.RingColor[0]), float64(p.RingColor[1]), float64(p.RingColor[2])}
+						} else {
+							px = [3]float64{float64(p.BgColor[0]), float64(p.BgColor[1]), float64(p.BgColor[2])}
+						}
 					}
 				} else {
 					px = texel(d)
+				}
+				if lettering != nil {
+					px = lettering.paint(d, px)
 				}
 				i := out.PixOffset(col, row)
 				for k := 0; k < 3; k++ {
@@ -496,6 +554,7 @@ func MedallionTexturePhotos(photos []*RGB, p Params, size int) (*image.NRGBA, er
 	}
 	p.Layout = "cube6"
 	texel := stickerTexelPhotos(photos, p)
+	lettering := newLettering(p)
 	capRad := p.MedallionRad()
 	alpha := uint8(math.RoundToEven(p.ColorAlpha * 255))
 	bg := [3]float64{float64(p.BgColor[0]), float64(p.BgColor[1]), float64(p.BgColor[2])}
@@ -513,6 +572,9 @@ func MedallionTexturePhotos(photos []*RGB, p Params, size int) (*image.NRGBA, er
 						}
 						d := mesh.MedallionDir(k, x, y, capRad)
 						px = texel(vec(d))
+						if lettering != nil {
+							px = lettering.paint(vec(d), px)
+						}
 					}
 				}
 				i := out.PixOffset(col, row)

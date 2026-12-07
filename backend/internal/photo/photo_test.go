@@ -20,6 +20,28 @@ import (
 
 const testdata = "../../../testdata"
 
+func TestWrapLegacyAlias(t *testing.T) {
+	img := &RGB{W: 2, H: 2, Pix: []byte{10, 20, 30, 80, 90, 100, 120, 130, 140, 220, 230, 240}}
+	for _, projection := range []string{"equidistant", "ortho"} {
+		for _, atlas := range []bool{false, true} {
+			p := DefaultParams()
+			p.Layout, p.Projection, p.Back = "wrap", projection, "mirror"
+			a, err := sphereTexturePhotos([]*RGB{img}, p, 64, atlas)
+			if err != nil {
+				t.Fatal(err)
+			}
+			p.Back = "extend"
+			b, err := sphereTexturePhotos([]*RGB{img}, p, 64, atlas)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Equal(a.Pix, b.Pix) {
+				t.Fatalf("mirror != extend: projection=%s atlas=%v", projection, atlas)
+			}
+		}
+	}
+}
+
 func readPNG(t *testing.T, name string) image.Image {
 	t.Helper()
 	f, err := os.Open(filepath.Join(testdata, name))
@@ -69,6 +91,9 @@ func TestMatchesPythonReference(t *testing.T) {
 				t.Fatal(err)
 			}
 			want := readPNG(t, "photo_"+name+".png").(*image.NRGBA)
+			if (p.Back == "reflect" && p.Layout == "wrap" || p.Back == "reflect-flip" || p.Back == "fade") && !bytes.Equal(got.Pix, want.Pix) {
+				t.Error("new wrap mode differs byte-for-byte from Python")
+			}
 
 			var sumDiff float64
 			far := 0 // texels off by more than 2 levels in some channel
@@ -481,5 +506,124 @@ func TestOrnamentTexture(t *testing.T) {
 	}
 	if c := tex.NRGBAAt(64, 128); c.R != 150 || c.G != 16 || c.B != 28 {
 		t.Errorf("background: %v", c)
+	}
+}
+
+func TestStripLayout(t *testing.T) {
+	// Gradient photo: R increases left->right (x), G increases top->bottom (y), B constant 40.
+	const w, h = 64, 64
+	img := &RGB{W: w, H: h, Pix: make([]uint8, w*h*3)}
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			i := (y*w + x) * 3
+			img.Pix[i] = uint8(x * 255 / (w - 1))
+			img.Pix[i+1] = uint8(y * 255 / (h - 1))
+			img.Pix[i+2] = 40
+		}
+	}
+
+	// Horizontal periodicity for both odd and even repetition counts.
+	for _, rep := range []int{2, 3, 4, 6, 9, 12} {
+		p := DefaultParams()
+		p.Layout, p.StripRepeat, p.StickerDeg, p.RingDeg = "strip", rep, 45, 5
+		p.RingColor = [3]uint8{220, 210, 200}
+		p.BgColor = [3]uint8{10, 20, 30}
+		const size = 256
+		tex, err := SphereTextureEquirect(img, p, size)
+		if err != nil {
+			t.Fatalf("repeat=%d: %v", rep, err)
+		}
+		// Equator row (lat ≈ 0): left-to-right gradient repeats rep times.
+		midRow := size / 2
+		// Check tile centres at u = k / rep (k = 0..rep-1) all sample the photo centre (R≈128, G≈128).
+		for k := 0; k < rep; k++ {
+			col := int(math.Round(float64(k)/float64(rep)*size)) % size
+			c := tex.NRGBAAt(col, midRow)
+			if c.B != 40 || math.Abs(float64(c.R)-128) > 12 || math.Abs(float64(c.G)-128) > 12 {
+				t.Errorf("repeat=%d tile %d centre (col=%d): got %v, want ~(128,128,40)", rep, k, col, c)
+			}
+		}
+		// Left half of front tile (lon slightly negative -> col near size-1) has R < 128;
+		// right half of front tile (lon slightly positive -> col slightly > 0) has R > 128.
+		delta := max(1, size/(rep*4))
+		left := tex.NRGBAAt(size-delta, midRow)
+		right := tex.NRGBAAt(delta, midRow)
+		if !(left.R < 100 && right.R > 155) {
+			t.Errorf("repeat=%d horizontal orientation: left=%v right=%v", rep, left, right)
+		}
+		// Ring band at |lat| ≈ 47.5° (v = (90 - 47.5)/180 ≈ 0.236) and background near north pole (v ≈ 0.05).
+		ringRow := int(math.Round((90 - 47.5) / 180 * size))
+		if c := tex.NRGBAAt(0, ringRow); c.R != 220 || c.G != 210 || c.B != 200 {
+			t.Errorf("repeat=%d ring row %d: got %v", rep, ringRow, c)
+		}
+		poleRow := int(math.Round(0.05 * size))
+		if c := tex.NRGBAAt(0, poleRow); c.R != 10 || c.G != 20 || c.B != 30 {
+			t.Errorf("repeat=%d pole row %d: got %v", rep, poleRow, c)
+		}
+	}
+
+	// StickerDeg=90 covers pole-to-pole with zero background pixels (both equirect and cube atlas).
+	p := DefaultParams()
+	p.Layout, p.StripRepeat, p.StickerDeg, p.RingDeg = "strip", 5, 90, 3
+	p.BgColor = [3]uint8{1, 2, 3}
+	for _, shape := range []string{"sphere", "egg"} {
+		p.Shape = shape
+		tex, err := Texture(img, p, 128)
+		if err != nil {
+			t.Fatalf("full strip shape=%s: %v", shape, err)
+		}
+		for i := 0; i < len(tex.Pix); i += 4 {
+			if tex.Pix[i] == 1 && tex.Pix[i+1] == 2 && tex.Pix[i+2] == 3 {
+				t.Fatalf("full strip shape=%s leaked background pixel", shape)
+			}
+		}
+	}
+
+	// Validation rejects out-of-range strip_repeat and strip_gap.
+	for _, badRep := range []int{0, 1, 13, -4} {
+		bad := DefaultParams()
+		bad.Layout, bad.StripRepeat = "strip", badRep
+		if bad.Validate() == nil {
+			t.Errorf("accepted strip_repeat=%d", badRep)
+		}
+	}
+	for _, badGap := range []float64{-0.01, 0.51, 1.0, math.NaN()} {
+		bad := DefaultParams()
+		bad.Layout, bad.StripGap = "strip", badGap
+		if bad.Validate() == nil {
+			t.Errorf("accepted strip_gap=%v", badGap)
+		}
+	}
+
+	// Gap between repetitions: midpoint between adjacent tiles shows background (and ring next to tile edge).
+	pg := DefaultParams()
+	pg.Layout, pg.StripRepeat, pg.StripGap, pg.StickerDeg, pg.RingDeg = "strip", 4, 0.4, 30, 4
+	pg.RingColor = [3]uint8{220, 210, 200}
+	pg.BgColor = [3]uint8{10, 20, 30}
+	const gsize = 360
+	gtex, err := SphereTextureEquirect(img, pg, gsize)
+	if err != nil {
+		t.Fatalf("strip gap render: %v", err)
+	}
+	midRow := gsize / 2
+	// Tile 0 centre is at lon=0° (col 0): photo (B=40).
+	if c := gtex.NRGBAAt(0, midRow); c.B != 40 {
+		t.Errorf("strip gap tile centre: got %v, want photo (B=40)", c)
+	}
+	// Tile 0 half-width is 45°*(1-0.4) = 27°; ring extends to 31°; gap midpoint is at 45° (col 45).
+	if c := gtex.NRGBAAt(29, midRow); c.R != 220 || c.G != 210 || c.B != 200 {
+		t.Errorf("strip gap side ring at 29°: got %v, want ring", c)
+	}
+	if c := gtex.NRGBAAt(45, midRow); c.R != 10 || c.G != 20 || c.B != 30 {
+		t.Errorf("strip gap midpoint at 45°: got %v, want background", c)
+	}
+	// With ring_deg=0, 29° is immediately background.
+	pg.RingDeg = 0
+	gtexNoRing, err := SphereTextureEquirect(img, pg, gsize)
+	if err != nil {
+		t.Fatalf("strip gap no-ring render: %v", err)
+	}
+	if c := gtexNoRing.NRGBAAt(29, midRow); c.R != 10 || c.G != 20 || c.B != 30 {
+		t.Errorf("strip gap no-ring at 29°: got %v, want background", c)
 	}
 }
