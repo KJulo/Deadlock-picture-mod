@@ -13,7 +13,7 @@ const backgrounds = [
 ];
 const rings = [[sw.bone, '#ebebeb'], [sw.brass, '#c9a45c'], [sw.onyx, '#141414'], [sw.soul, '#29ffc9']];
 const layouts = (['cube6', 'twice', 'wrap', 'single'] as const).map((value) => ({ value, ...w.layouts[value] }));
-const backModes = (['mirror', 'flip', 'color'] as const).map((value) => ({ value, ...w.backModes[value] }));
+const backModes = (['reflect', 'reflect-flip', 'fade', 'color', 'extend'] as const).map((value) => ({ value, ...w.backModes[value] }));
 const finishes = FINISH_NAMES.map((value) => ({ value, ...w.finishes[value] }));
 // 3D shapes (backend mesh.ShapeNames). Each shape picks its own texture layout.
 const shapeIcons = {
@@ -623,7 +623,7 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal, p
       ring_color: hex(ringCustom ?? checked('ring') ?? '#ebebeb'),
       text: $<HTMLInputElement>('text-enabled').checked ? $<HTMLInputElement>('engraved-text').value : '',
       text_color: $<HTMLInputElement>('text-auto').checked ? null : hex($<HTMLInputElement>('text-color').value),
-      back: checked('back') ?? 'mirror',
+      back: checked('back') ?? 'reflect',
       contrast: +$<HTMLInputElement>('contrast').value,
       saturation: +$<HTMLInputElement>('saturation').value,
       roughness: +$<HTMLInputElement>('roughness').value,
@@ -1108,7 +1108,7 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal, p
       const setRadio = (name: string, value?: string) =>
         document.querySelectorAll<HTMLInputElement>(`input[name="${name}"]`).forEach((r) => (r.checked = r.value === value));
       setRadio('shape', s.shape); setRadio('layout', s.layout); setRadio('bg', s.bg ?? ''); setRadio('ring', s.ring ?? '');
-      setRadio('back', s.back ?? 'mirror');
+      setRadio('back', s.back ?? 'reflect');
       bgCustom = s.bgCustom;
       if (s.bgCustom) $<HTMLInputElement>('bg-custom').value = s.bgCustom;
       ringCustom = s.ringCustom;

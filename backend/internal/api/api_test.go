@@ -111,8 +111,25 @@ func TestHealthAndDefaults(t *testing.T) {
 		MaxUploadBytes int64 `json:"max_upload_bytes"`
 	}
 	json.Unmarshal(rec.Body.Bytes(), &d)
-	if rec.Code != 200 || d.Params.Layout != "cube6" || d.MaxUploadBytes != 1<<20 {
+	if rec.Code != 200 || d.Params.Layout != "cube6" || d.Params.Back != "reflect" || d.MaxUploadBytes != 1<<20 {
 		t.Errorf("defaults %d %+v", rec.Code, d)
+	}
+}
+
+func TestWrapBackModes(t *testing.T) {
+	var got photo.Params
+	h := newServer(t, fakeBuild(&got))
+	for _, mode := range []string{"reflect", "reflect-flip", "fade", "extend", "mirror", "flip", "color"} {
+		t.Run(mode, func(t *testing.T) {
+			rec := do(h, upload(t, "/api/build", testPhoto(t), `{"layout":"wrap","back":"`+mode+`"}`))
+			if rec.Code != 200 || got.Back != mode {
+				t.Fatalf("status %d, back %q: %s", rec.Code, got.Back, rec.Body.String())
+			}
+		})
+	}
+	rec := do(h, upload(t, "/api/build", testPhoto(t), `{"layout":"wrap","back":"invalid"}`))
+	if rec.Code != 400 {
+		t.Fatalf("invalid back: %d", rec.Code)
 	}
 }
 

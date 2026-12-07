@@ -27,7 +27,9 @@ func TestAtlasPaddingAndWrap(t *testing.T) {
 		for x := 0; x < size; x++ {
 			u, v := (float64(x)+.5)/size, (float64(y)+.5)/size
 			d, _, inside := (mesh.CubeAtlas{}).TexelDir(u, v)
-			sx, sy, _ := discCoords(vec(d), front, math.Pi/2, p.Projection)
+			mapped := vec(d)
+			mapped[0] = math.Abs(mapped[0])
+			sx, sy, _ := discCoords(mapped, front, math.Pi/2, p.Projection)
 			px, py := at(sx, sy)
 			want := sampleBilinear(img, px, py)
 			got := tex.NRGBAAt(x, y)

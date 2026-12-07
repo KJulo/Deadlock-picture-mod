@@ -19,7 +19,7 @@
    120,
    140
   ],
-  "back": "mirror",
+  "back": "reflect",
   "color_alpha": 1.0,
   "roughness": 0.69,
   "contrast": 1.05,
@@ -46,7 +46,7 @@
    30,
    60
   ],
-  "back": "mirror",
+  "back": "reflect",
   "color_alpha": 1.0,
   "roughness": 0.69,
   "contrast": 1.0,
@@ -73,7 +73,7 @@
    120,
    140
   ],
-  "back": "mirror",
+  "back": "reflect",
   "color_alpha": 1.0,
   "roughness": 0.69,
   "contrast": 1.05,
@@ -101,6 +101,141 @@
    140
   ],
   "back": "mirror",
+  "color_alpha": 1.0,
+  "roughness": 0.69,
+  "contrast": 1.05,
+  "saturation": 1.1,
+  "rotation_deg": 0.0
+ },
+ "wrap_reflect": {
+  "layout": "wrap",
+  "center": [
+   0.5,
+   0.5
+  ],
+  "radius": 0.5,
+  "projection": "equidistant",
+  "sticker_deg": 40.0,
+  "ring_deg": 3.0,
+  "ring_color": [
+   235,
+   235,
+   235
+  ],
+  "bg_color": [
+   24,
+   120,
+   140
+  ],
+  "back": "reflect",
+  "color_alpha": 1.0,
+  "roughness": 0.69,
+  "contrast": 1.05,
+  "saturation": 1.1,
+  "rotation_deg": 0.0
+ },
+ "wrap_reflect_flip": {
+  "layout": "wrap",
+  "center": [
+   0.5,
+   0.5
+  ],
+  "radius": 0.5,
+  "projection": "equidistant",
+  "sticker_deg": 40.0,
+  "ring_deg": 3.0,
+  "ring_color": [
+   235,
+   235,
+   235
+  ],
+  "bg_color": [
+   24,
+   120,
+   140
+  ],
+  "back": "reflect-flip",
+  "color_alpha": 1.0,
+  "roughness": 0.69,
+  "contrast": 1.05,
+  "saturation": 1.1,
+  "rotation_deg": 0.0
+ },
+ "wrap_fade": {
+  "layout": "wrap",
+  "center": [
+   0.5,
+   0.5
+  ],
+  "radius": 0.5,
+  "projection": "equidistant",
+  "sticker_deg": 40.0,
+  "ring_deg": 3.0,
+  "ring_color": [
+   235,
+   235,
+   235
+  ],
+  "bg_color": [
+   24,
+   120,
+   140
+  ],
+  "back": "fade",
+  "color_alpha": 1.0,
+  "roughness": 0.69,
+  "contrast": 1.05,
+  "saturation": 1.1,
+  "rotation_deg": 0.0
+ },
+ "wrap_reflect_ortho": {
+  "layout": "wrap",
+  "center": [
+   0.5,
+   0.5
+  ],
+  "radius": 0.5,
+  "projection": "ortho",
+  "sticker_deg": 40.0,
+  "ring_deg": 3.0,
+  "ring_color": [
+   235,
+   235,
+   235
+  ],
+  "bg_color": [
+   24,
+   120,
+   140
+  ],
+  "back": "reflect",
+  "color_alpha": 1.0,
+  "roughness": 0.69,
+  "contrast": 1.05,
+  "saturation": 1.1,
+  "rotation_deg": 0.0
+ },
+ "wrap_fade_ortho": {
+  "layout": "wrap",
+  "center": [
+   0.5,
+   0.5
+  ],
+  "radius": 0.5,
+  "projection": "ortho",
+  "sticker_deg": 40.0,
+  "ring_deg": 3.0,
+  "ring_color": [
+   235,
+   235,
+   235
+  ],
+  "bg_color": [
+   24,
+   120,
+   140
+  ],
+  "back": "fade",
   "color_alpha": 1.0,
   "roughness": 0.69,
   "contrast": 1.05,
