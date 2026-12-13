@@ -45,7 +45,10 @@ g pubsub topics describe "$TOPIC" >/dev/null 2>&1 || g pubsub topics create "$TO
 echo "==> service account '$SA_NAME' (may only unlink billing from this project)"
 g iam service-accounts describe "$SA" >/dev/null 2>&1 ||
   g iam service-accounts create "$SA_NAME" --display-name "Budget kill switch"
-for role in roles/billing.projectManager roles/run.invoker roles/eventarc.eventReceiver; do
+# billing.projectManager: unlink billing. browser: read-only project get (needed to read the
+# billing info first). serviceUsageConsumer: Eventarc refuses the Pub/Sub trigger without it.
+for role in roles/billing.projectManager roles/browser roles/serviceusage.serviceUsageConsumer \
+  roles/run.invoker roles/eventarc.eventReceiver; do
   g projects add-iam-policy-binding "$GCP_PROJECT" --member "serviceAccount:$SA" --role "$role" \
     --condition None >/dev/null
 done
@@ -65,7 +68,7 @@ g functions deploy "$FN" --gen2 --region "$REGION" --runtime python313 \
 
 echo "==> budget 'catmod-guard' (US\$$BUDGET, email at 50/90/100%, publishes to $TOPIC)"
 EXISTING="$(gcloud billing budgets list --billing-account "$ACCOUNT_ID" \
-  --filter 'displayName=catmod-guard' --format 'value(name)')"
+  --format 'value(name,displayName)' | awk '$2 == "catmod-guard" {print $1; exit}')"
 if [ -z "$EXISTING" ]; then
   gcloud billing budgets create --billing-account "$ACCOUNT_ID" --display-name catmod-guard \
     --budget-amount "${BUDGET}USD" --filter-projects "projects/$GCP_PROJECT" \
