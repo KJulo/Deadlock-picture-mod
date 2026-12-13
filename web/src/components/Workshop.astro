@@ -1234,10 +1234,14 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
   }
   canvas:active { cursor: grabbing; }
   .offline-preview {
-    position: absolute; top: 5%; left: 10%; width: 80%; aspect-ratio: 1;
+    position: absolute; top: 6%; left: 50%; translate: -50% 0; width: min(80%, 320px); aspect-ratio: 1;
     object-fit: cover; object-position: 25% center;
+    /* fade the crop's square edge into the frame and keep the low-res picture small */
+    -webkit-mask-image: radial-gradient(circle, #000 58%, transparent 71%);
+    mask-image: radial-gradient(circle, #000 58%, transparent 71%);
   }
   .arch.offline canvas { background: #222; }
+  @media (min-width: 901px) { .offline-preview { top: 40%; translate: -50% -50%; } }
   .arch.offline .view-tools, .arch.offline .legend { display: none; }
   .overlay {
     position: absolute; inset: 9px; display: grid; place-items: center; padding: 15%;
