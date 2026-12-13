@@ -102,18 +102,30 @@ func errorCode(t *testing.T, rec *httptest.ResponseRecorder) string {
 }
 
 func TestHealthAndDefaults(t *testing.T) {
-	h := newServer(t, fakeBuild(nil))
+	h := newServer(t, fakeBuild(nil), func(c *Config) {
+		c.RateLimitPerMin, c.BuildRateLimitPerMin, c.MeshRateLimitPerMin = 30, 5, 100
+	})
 	if rec := do(h, httptest.NewRequest("GET", "/healthz", nil)); rec.Code != 200 {
 		t.Errorf("healthz %d", rec.Code)
 	}
 	rec := do(h, httptest.NewRequest("GET", "/api/defaults", nil))
 	var d struct {
-		Params         photo.Params
-		MaxUploadBytes int64 `json:"max_upload_bytes"`
+		Params            photo.Params
+		MaxUploadBytes    int64 `json:"max_upload_bytes"`
+		MaxPhotos         int   `json:"max_photos"`
+		MaxPhotoPixels    int   `json:"max_photo_pixels"`
+		MaxPhotoSide      int   `json:"max_photo_side"`
+		RateLimitRPM      int   `json:"rate_limit_rpm"`
+		BuildRateLimitRPM int   `json:"build_rate_limit_rpm"`
+		MeshRateLimitRPM  int   `json:"mesh_rate_limit_rpm"`
 	}
 	json.Unmarshal(rec.Body.Bytes(), &d)
 	if rec.Code != 200 || d.Params.Layout != "cube6" || d.MaxUploadBytes != 1<<20 {
 		t.Errorf("defaults %d %+v", rec.Code, d)
+	}
+	if d.MaxPhotos != 6 || d.MaxPhotoPixels != photo.MaxPixels || d.MaxPhotoSide != photo.MaxSide ||
+		d.RateLimitRPM != 30 || d.BuildRateLimitRPM != 5 || d.MeshRateLimitRPM != 100 {
+		t.Errorf("defaults limits %+v", d)
 	}
 }
 

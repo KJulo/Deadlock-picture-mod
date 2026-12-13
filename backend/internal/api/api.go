@@ -186,6 +186,9 @@ func (s *Server) classify(r *http.Request, err error) *apiError {
 
 const maxParamsBytes = 16 << 10
 
+// maxPhotos is how many photos one request may carry: "photo", then "photo1".."photo5".
+const maxPhotos = 6
+
 // maxParts bounds the multipart parts read per request (6 photos + params + slack): the body size
 // is already capped, but thousands of tiny parts would each cost a header parse and allocations.
 const maxParts = 16
@@ -282,7 +285,7 @@ func (s *Server) readUpload(w http.ResponseWriter, r *http.Request) ([][]byte, p
 	if err != nil {
 		return nil, p, &apiError{http.StatusBadRequest, "bad_request", "expected multipart/form-data with a 'photo' file"}
 	}
-	data := make([][]byte, 6)
+	data := make([][]byte, maxPhotos)
 	seenParams := false
 	var total int64
 	for parts := 0; ; parts++ {
@@ -301,7 +304,7 @@ func (s *Server) readUpload(w http.ResponseWriter, r *http.Request) ([][]byte, p
 		index := -1
 		if name == "photo" {
 			index = 0
-		} else if len(name) == 6 && strings.HasPrefix(name, "photo") && name[5] >= '1' && name[5] <= '5' {
+		} else if len(name) == 6 && strings.HasPrefix(name, "photo") && name[5] >= '1' && int(name[5]-'0') < maxPhotos {
 			index = int(name[5] - '0')
 		}
 		if index >= 0 {
@@ -395,8 +398,15 @@ func (s *Server) defaults(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"params":           photo.DefaultParams(),
 		"shapes":           append(append([]string{}, mesh.ShapeNames...), mesh.MedallionsShape, mesh.OrnamentShape),
-		"max_upload_bytes": s.cfg.MaxUploadBytes,
+		"max_upload_bytes": s.cfg.MaxUploadBytes, // all photos of one request together
 		"texture_size":     photo.TexSize,
+		// Limits the client can respect up front instead of discovering them as 4xx/429.
+		"max_photos":           maxPhotos,
+		"max_photo_pixels":     photo.MaxPixels, // width*height above this is rejected (413)
+		"max_photo_side":       photo.MaxSide,   // the server shrinks larger photos to this side: uploading more is wasted
+		"rate_limit_rpm":       s.cfg.RateLimitPerMin,
+		"build_rate_limit_rpm": s.cfg.BuildRateLimitPerMin,
+		"mesh_rate_limit_rpm":  s.cfg.MeshRateLimitPerMin, // 0 = unlimited for all three
 	})
 }
 
