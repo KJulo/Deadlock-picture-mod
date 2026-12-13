@@ -183,7 +183,6 @@ const es = {
   },
   footer: {
     disclaimer: 'Hecho por fans. Sin relación con Valve.',
-    code: 'Código en GitHub',
   },
 };
 
@@ -364,7 +363,6 @@ const en: Dict = {
   },
   footer: {
     disclaimer: 'Made by fans. Not affiliated with Valve.',
-    code: 'Code on GitHub',
   },
 };
 

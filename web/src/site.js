@@ -2,5 +2,4 @@
 // Translatable texts (tagline, description…) live in src/i18n/ui.ts.
 export const SITE = {
   name: 'Soul Container Mod',
-  repo: 'https://github.com/KJulo/Deadlock-picture-mod',
 };
