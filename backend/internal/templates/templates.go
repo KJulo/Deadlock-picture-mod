@@ -21,7 +21,7 @@ const mat = "models/props_gameplay/soul_container/materials/"
 
 var (
 	Model = Template{"models/props_gameplay/soul_container/soul_container.vmdl_c",
-		"20e3946fb0272c7b2740d04112374c643d5c51150d01789fd34a0f7461a134e6"}
+		"604a60bbf49fe2226fec490d9a204d0f89c415b992a01350856e9c979753df9b"}
 	Color       = Template{GamePath: mat + "soul_container_color_png_1da67bfe.vtex_c"}
 	NormalRough = Template{GamePath: mat + "soul_container_rough_png_59a0e409.vtex_c"}
 	AO          = Template{GamePath: mat + "soul_container_ao_png_e9d127e1.vtex_c"}

@@ -28,13 +28,13 @@ docker push "$IMAGE"
 # Flags, and why:
 #   --cpu 2 --memory 1Gi      a build uses every core; 2 vCPU builds in ~2 s
 #   --concurrency 4           up to 4 requests per instance (2 build, 2 wait in the app's queue)
-#   --max-instances 2         hard cap: limits the bill if someone hammers the API
+#   --max-instances 1         hard cap: limits the bill if someone hammers the API (2 builds at once)
 #   --min-instances 0         scale to zero when idle -> free when nobody uses it
 #   --cpu-boost               extra CPU while starting -> faster cold starts
 #   --allow-unauthenticated   it is a public website API
 echo "==> deploying $SERVICE"
 gcloud run deploy "$SERVICE" --project "$GCP_PROJECT" --region "$REGION" --image "$IMAGE" \
-  --cpu 2 --memory 1Gi --concurrency 4 --max-instances 2 --min-instances 0 --cpu-boost \
+  --cpu 2 --memory 1Gi --concurrency 4 --max-instances 1 --min-instances 0 --cpu-boost \
   --timeout 120 --allow-unauthenticated \
   --set-env-vars "^@^ALLOWED_ORIGINS=$ORIGINS@MAX_CONCURRENT_BUILDS=2@MAX_UPLOAD_MB=15"
 
