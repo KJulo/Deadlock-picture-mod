@@ -14,7 +14,7 @@ help:
 	@echo "make docker   construye la imagen local (catmod-api:dev)"
 	@echo "make docker-run  la corre en http://localhost:8080 con los límites de Cloud Run"
 	@echo "make deploy   GCP_PROJECT=... [ALLOWED_ORIGINS=...]  sube y despliega en Cloud Run"
-	@echo "make budget-guard  GCP_PROJECT=... [BUDGET_USD=5]  corta la facturación si el gasto real pasa el presupuesto"
+	@echo "make budget-guard  GCP_PROJECT=... [BUDGET_AMOUNT=5]  corta la facturación si el gasto real pasa el presupuesto"
 	@echo "make budget-guard-test  GCP_PROJECT=...  prueba el corte en modo simulado (no desactiva nada)"
 	@echo "make oracle-setup   ORACLE_HOST=ubuntu@IP  prepara la VM de Oracle (una vez)"
 	@echo "make deploy-oracle  ORACLE_HOST=... API_DOMAIN=... ALLOWED_ORIGINS=...  despliega en Oracle"
