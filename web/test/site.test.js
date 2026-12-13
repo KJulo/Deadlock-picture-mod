@@ -16,7 +16,7 @@ for (const [lang, path] of Object.entries(pages)) {
   test(`${lang}: language, title and the other language's link`, () => {
     const html = read(path);
     assert.match(html, new RegExp(`<html[^>]*lang="${lang}"`));
-    assert.match(html, /<title>[^<]*Soul Container Mod[^<]*<\/title>/);
+    assert.match(html, /<title>[^<]*Custom Soul Container \+ Gatonejos[^<]*<\/title>/);
     const other = lang === 'es' ? '/en/' : '/';
     assert.ok(attr(html, /href="([^"]*)"/g).includes(other), `no link to ${other}`);
   });
