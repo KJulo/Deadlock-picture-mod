@@ -7,18 +7,29 @@ on:
     paths: ["web/**", "backend/internal/api/**", ".github/workflows/web.yml"]
   pull_request:
     paths: ["web/**", "backend/internal/api/**", ".github/workflows/web.yml"]
+# Hardening: actions pinned to full commit SHAs (a moved tag cannot inject code), a read-only
+# token, no secrets, and plain `pull_request` (never pull_request_target): fork PRs run with no
+# write access and no secrets. Bump pins with Dependabot or Renovate (docs/SECURITY_AND_COST.md).
+permissions:
+  contents: read
+concurrency: # a new push cancels the older run of the same branch / PR
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: web
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false # the job never pushes: don't leave the token in .git/config
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
         with:
           package_json_file: web/package.json # the pnpm version comes from its packageManager field
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
           cache: pnpm

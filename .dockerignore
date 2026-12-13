@@ -1,4 +1,14 @@
-# Only the backend source and the game files go into the build context.
+# Allow-list: only the backend source and the game files go into the build context.
+# Only the compiled binary and templates/ reach the final image (see backend/Dockerfile); the rest of
+# backend/ stays in the throwaway build stage. Still, keep anything secret-looking out of the context.
 *
 !backend/
 !templates/
+**/.env
+**/.env.*
+**/*.pem
+**/*.key
+**/*credentials*.json
+**/*service-account*.json
+**/.git
+backend/deploy/
