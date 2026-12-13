@@ -42,6 +42,7 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
   <div class="stage">
     <div class="arch">
       <canvas id="view" aria-label={w.canvas}></canvas>
+      <img class="offline-preview" id="offline-preview" data-src="/og-preview.png" alt="" hidden />
       <div class="overlay" id="overlay" role="status" aria-live="polite" hidden>
         <div class="overlay-body">
           <p id="overlay-text"></p>
@@ -307,6 +308,11 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
   };
   const overlay = (text: string | null, retry = false) => {
     $('overlay').hidden = !text;
+    $('overlay').classList.toggle('offline', retry);
+    const preview = $<HTMLImageElement>('offline-preview');
+    if (retry && !preview.hasAttribute('src')) preview.src = preview.dataset.src!;
+    preview.hidden = !retry;
+    $('overlay').closest('.arch')!.classList.toggle('offline', retry);
     $('overlay-text').textContent = text ?? '';
     $('overlay-retry').hidden = !retry;
   };
@@ -1227,10 +1233,25 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
     background: radial-gradient(ellipse at 50% 40%, #221e19, #15130f 70%);
   }
   canvas:active { cursor: grabbing; }
+  .offline-preview {
+    position: absolute; top: 5%; left: 10%; width: 80%; aspect-ratio: 1;
+    object-fit: cover; object-position: 25% center;
+  }
+  .arch.offline canvas { background: #222; }
+  .arch.offline .view-tools, .arch.offline .legend { display: none; }
   .overlay {
     position: absolute; inset: 9px; display: grid; place-items: center; padding: 15%;
     text-align: center; font: 600 1.35rem/1.35 var(--font-display); color: var(--cream);
     background: rgba(15, 13, 11, 0.82);
+  }
+  .overlay.offline {
+    align-items: end; padding: 20px; background: transparent; pointer-events: none;
+    font-size: 1.1rem;
+  }
+  .overlay.offline .overlay-body {
+    width: min(100%, 360px); padding: 14px 18px; gap: 10px;
+    background: rgba(15, 13, 11, 0.9); border: 1px solid var(--gold-dim);
+    pointer-events: auto;
   }
   .overlay-body { display: grid; gap: 16px; justify-items: center; }
   .overlay-body p { margin: 0; }
