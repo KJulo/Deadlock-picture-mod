@@ -43,9 +43,15 @@ type Config struct {
 	QueueTimeout         time.Duration // how long a request may wait for a free slot before 503
 	RateLimitPerMin      int           // per-IP /api/texture requests per minute (0 = disabled)
 	BuildRateLimitPerMin int           // per-IP /api/build requests per minute (0 = disabled)
+	MeshRateLimitPerMin  int           // per-IP GET /api/mesh requests per minute (0 = disabled)
 	AllowedOrigins       []string      // CORS: frontend origins allowed to call the API ("*" = any)
 	MultiBuild           func([][]byte, photo.Params) (*build.Result, error)
 	Logger               *slog.Logger
+
+	// TrustedProxyHops is how many proxies append to X-Forwarded-For in front of the server
+	// (0 = the default, 1: Cloud Run's front end; 2: a load balancer in front of Cloud Run;
+	// negative: ignore X-Forwarded-For and rate-limit by the TCP peer address).
+	TrustedProxyHops int
 }
 
 // BuildFunc builds the mod. In production it is build.Mod with the loaded game files; tests pass
@@ -56,10 +62,22 @@ type BuildFunc func(photoData []byte, p photo.Params) (*build.Result, error)
 type Server struct {
 	cfg            Config
 	build          BuildFunc
-	slots          chan struct{}       // semaphore: a full channel means every slot is busy
-	mesh           map[string][][]byte // /api/mesh response per shape and LOD, computed once
+	slots          chan struct{}         // semaphore: a full channel means every slot is busy
+	mesh           map[string][]meshBody // /api/mesh response per shape and LOD, computed once
 	textureLimiter *ipLimiter
 	buildLimiter   *ipLimiter
+	meshLimiter    *ipLimiter
+}
+
+// meshBody is a precomputed /api/mesh response and its gzip encoding, so a GET costs no CPU.
+type meshBody struct{ raw, gz []byte }
+
+func newMeshBody(raw []byte) meshBody {
+	var buf bytes.Buffer
+	zw, _ := gzip.NewWriterLevel(&buf, gzip.DefaultCompression)
+	zw.Write(raw)
+	zw.Close()
+	return meshBody{raw, buf.Bytes()}
 }
 
 // New creates a server.
@@ -70,7 +88,10 @@ func New(cfg Config, b BuildFunc) (*Server, error) {
 	if cfg.Logger == nil {
 		cfg.Logger = slog.Default()
 	}
-	meshes := map[string][][]byte{}
+	if cfg.TrustedProxyHops == 0 {
+		cfg.TrustedProxyHops = 1
+	}
+	meshes := map[string][]meshBody{}
 	for _, name := range mesh.ShapeNames {
 		shape, _ := mesh.ShapeByName(name)
 		for lod := range vmdl.LODs {
@@ -82,7 +103,7 @@ func New(cfg Config, b BuildFunc) (*Server, error) {
 			if err != nil {
 				return nil, err
 			}
-			meshes[name] = append(meshes[name], m)
+			meshes[name] = append(meshes[name], newMeshBody(m))
 		}
 	}
 	for lod := range vmdl.LODs { // the ornament does not depend on any parameter either
@@ -90,7 +111,7 @@ func New(cfg Config, b BuildFunc) (*Server, error) {
 		if err != nil {
 			return nil, err
 		}
-		meshes[mesh.OrnamentShape] = append(meshes[mesh.OrnamentShape], m)
+		meshes[mesh.OrnamentShape] = append(meshes[mesh.OrnamentShape], newMeshBody(m))
 	}
 	s := &Server{cfg: cfg, build: b, slots: make(chan struct{}, cfg.MaxConcurrent), mesh: meshes}
 	if cfg.RateLimitPerMin > 0 {
@@ -98,6 +119,9 @@ func New(cfg Config, b BuildFunc) (*Server, error) {
 	}
 	if cfg.BuildRateLimitPerMin > 0 {
 		s.buildLimiter = newIPLimiter(cfg.BuildRateLimitPerMin)
+	}
+	if cfg.MeshRateLimitPerMin > 0 {
+		s.meshLimiter = newIPLimiter(cfg.MeshRateLimitPerMin)
 	}
 	return s, nil
 }
@@ -162,6 +186,15 @@ func (s *Server) classify(r *http.Request, err error) *apiError {
 
 const maxParamsBytes = 16 << 10
 
+// maxPhotos is how many photos one request may carry: "photo", then "photo1".."photo5".
+const maxPhotos = 6
+
+// maxParts bounds the multipart parts read per request (6 photos + params + slack): the body size
+// is already capped, but thousands of tiny parts would each cost a header parse and allocations.
+const maxParts = 16
+
+var errTooManyParts = &apiError{http.StatusBadRequest, "bad_request", "too many form fields"}
+
 func decodeParams(raw []byte, p *photo.Params) error {
 	if len(raw) > maxParamsBytes {
 		return &apiError{http.StatusBadRequest, "bad_params", "params too long"}
@@ -204,13 +237,17 @@ func (s *Server) readNormalParams(w http.ResponseWriter, r *http.Request) (photo
 		if err != nil {
 			return p, &apiError{http.StatusBadRequest, "bad_request", "expected application/json or multipart/form-data"}
 		}
-		for {
+		for parts := 0; ; parts++ {
 			part, err := mr.NextPart()
 			if err == io.EOF {
 				break
 			}
 			if err != nil {
 				return p, s.bodyError(err)
+			}
+			if parts >= maxParts {
+				part.Close()
+				return p, errTooManyParts
 			}
 			if part.FormName() == "params" {
 				raw, err := io.ReadAll(io.LimitReader(part, maxParamsBytes+1))
@@ -248,9 +285,10 @@ func (s *Server) readUpload(w http.ResponseWriter, r *http.Request) ([][]byte, p
 	if err != nil {
 		return nil, p, &apiError{http.StatusBadRequest, "bad_request", "expected multipart/form-data with a 'photo' file"}
 	}
-	data := make([][]byte, 6)
+	data := make([][]byte, maxPhotos)
+	seenParams := false
 	var total int64
-	for {
+	for parts := 0; ; parts++ {
 		part, err := mr.NextPart()
 		if err == io.EOF {
 			break
@@ -258,11 +296,15 @@ func (s *Server) readUpload(w http.ResponseWriter, r *http.Request) ([][]byte, p
 		if err != nil {
 			return nil, p, s.bodyError(err)
 		}
+		if parts >= maxParts {
+			part.Close()
+			return nil, p, errTooManyParts
+		}
 		name := part.FormName()
 		index := -1
 		if name == "photo" {
 			index = 0
-		} else if len(name) == 6 && strings.HasPrefix(name, "photo") && name[5] >= '1' && name[5] <= '5' {
+		} else if len(name) == 6 && strings.HasPrefix(name, "photo") && name[5] >= '1' && int(name[5]-'0') < maxPhotos {
 			index = int(name[5] - '0')
 		}
 		if index >= 0 {
@@ -281,6 +323,11 @@ func (s *Server) readUpload(w http.ResponseWriter, r *http.Request) ([][]byte, p
 				return nil, p, &apiError{http.StatusRequestEntityTooLarge, "photo_too_large", "photos exceed upload limit"}
 			}
 		} else if name == "params" {
+			if seenParams {
+				part.Close()
+				return nil, p, &apiError{http.StatusBadRequest, "bad_params", "duplicate params"}
+			}
+			seenParams = true
 			raw, err := io.ReadAll(io.LimitReader(part, maxParamsBytes+1))
 			if err != nil {
 				part.Close()
@@ -328,6 +375,11 @@ func (s *Server) acquire(ctx context.Context) (release func(), err error) {
 	defer cancel()
 	select {
 	case s.slots <- struct{}{}:
+		// select picks at random when both are ready: never start CPU work for a client that left.
+		if ctx.Err() != nil {
+			<-s.slots
+			return nil, &apiError{http.StatusServiceUnavailable, "busy", "the server is busy, try again in a few seconds"}
+		}
 		return func() { <-s.slots }, nil
 	case <-ctx.Done():
 		return nil, &apiError{http.StatusServiceUnavailable, "busy", "the server is busy, try again in a few seconds"}
@@ -346,8 +398,15 @@ func (s *Server) defaults(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"params":           photo.DefaultParams(),
 		"shapes":           append(append([]string{}, mesh.ShapeNames...), mesh.MedallionsShape, mesh.OrnamentShape),
-		"max_upload_bytes": s.cfg.MaxUploadBytes,
+		"max_upload_bytes": s.cfg.MaxUploadBytes, // all photos of one request together
 		"texture_size":     photo.TexSize,
+		// Limits the client can respect up front instead of discovering them as 4xx/429.
+		"max_photos":           maxPhotos,
+		"max_photo_pixels":     photo.MaxPixels, // width*height above this is rejected (413)
+		"max_photo_side":       photo.MaxSide,   // the server shrinks larger photos to this side: uploading more is wasted
+		"rate_limit_rpm":       s.cfg.RateLimitPerMin,
+		"build_rate_limit_rpm": s.cfg.BuildRateLimitPerMin,
+		"mesh_rate_limit_rpm":  s.cfg.MeshRateLimitPerMin, // 0 = unlimited for all three
 	})
 }
 
@@ -375,7 +434,15 @@ func (s *Server) meshHandler(w http.ResponseWriter, r *http.Request) {
 		lod = n
 	}
 	w.Header().Set("Cache-Control", "public, max-age=86400")
-	writeBody(w, r, "application/json", lods[lod])
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Add("Vary", "Accept-Encoding")
+	body := lods[lod].raw
+	if acceptsGzip(r) {
+		w.Header().Set("Content-Encoding", "gzip")
+		body = lods[lod].gz
+	}
+	w.Header().Set("Content-Length", strconv.Itoa(len(body)))
+	w.Write(body)
 }
 
 func (s *Server) texture(w http.ResponseWriter, r *http.Request) {
