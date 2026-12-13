@@ -1,6 +1,6 @@
 {
   "soul_container.vmdl_c": {
-    "sha256": "20e3946fb0272c7b2740d04112374c643d5c51150d01789fd34a0f7461a134e6",
+    "sha256": "604a60bbf49fe2226fec490d9a204d0f89c415b992a01350856e9c979753df9b",
     "header_version": 12,
     "version": 1,
     "blocks": [
@@ -16,7 +16,7 @@
       },
       {
         "kind": "MDAT",
-        "size": 1369,
+        "size": 1564,
         "align": 16
       },
       {
@@ -31,7 +31,7 @@
       },
       {
         "kind": "MDAT",
-        "size": 1369,
+        "size": 1563,
         "align": 16
       },
       {
@@ -46,7 +46,7 @@
       },
       {
         "kind": "MDAT",
-        "size": 1375,
+        "size": 1569,
         "align": 16
       },
       {
@@ -61,12 +61,12 @@
       },
       {
         "kind": "MDAT",
-        "size": 1372,
+        "size": 1567,
         "align": 16
       },
       {
         "kind": "PHYS",
-        "size": 1098,
+        "size": 1104,
         "align": 16
       },
       {
@@ -81,12 +81,12 @@
       },
       {
         "kind": "RED2",
-        "size": 1650,
+        "size": 1684,
         "align": 16
       },
       {
         "kind": "DATA",
-        "size": 1010,
+        "size": 1248,
         "align": 16
       }
     ],

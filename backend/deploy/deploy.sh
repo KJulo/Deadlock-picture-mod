@@ -10,7 +10,7 @@ REPO="${GCP_REPO:-catmod}"
 SERVICE="${GCP_SERVICE:-catmod-api}"
 RUNTIME_SA="${GCP_RUNTIME_SA:-catmod-run@$GCP_PROJECT.iam.gserviceaccount.com}"
 ORIGINS="${ALLOWED_ORIGINS:-http://localhost:4321}"
-MAX_INSTANCES="${MAX_INSTANCES:-2}"
+MAX_INSTANCES="${MAX_INSTANCES:-1}"
 # Memory sizing (measured, see docs/SECURITY_AND_COST.md "Memory"): GOMEMLIMIT is a soft heap
 # limit that makes Go's GC work harder before the container's hard limit OOM-kills every
 # in-flight request. Alternatives: MEMORY=2Gi GOMEMLIMIT=1700MiB, or MAX_CONCURRENT_BUILDS=1.
@@ -62,7 +62,8 @@ DIGEST_REF="$(docker inspect --format '{{range .RepoDigests}}{{println .}}{{end}
 #                             GOMEMLIMIT stays ~20% under --memory (Go heap + stacks + runtime)
 #   --concurrency 4           up to 4 requests per instance (2 build, 2 wait in the app's queue);
 #                             keep it at about 2 x MAX_CONCURRENT_BUILDS so queued uploads fit in RAM
-#   --max-instances 2         hard cap on compute: the most this can cost is 2 instances busy 24/7
+#   --max-instances 1         hard cap on compute: the most this can cost is 1 instance busy 24/7
+#                             (one instance still runs 2 builds at once)
 #   --min-instances 0         scale to zero when idle -> free when nobody uses it
 #   --cpu-throttling          request-based billing: CPU billed only while a request is in flight
 #   --cpu-boost               extra CPU while starting -> faster cold starts (billed only at start)

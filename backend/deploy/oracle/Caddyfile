@@ -1,0 +1,6 @@
+# Caddy gets and renews the HTTPS certificate for API_DOMAIN by itself (Let's Encrypt).
+# No `encode`: the API already gzips the VPK. reverse_proxy puts the client's IP as the only (so
+# rightmost) X-Forwarded-For entry, which is the one the API's per-IP rate limit reads.
+{$API_DOMAIN} {
+	reverse_proxy api:8080
+}

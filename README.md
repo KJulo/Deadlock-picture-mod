@@ -76,7 +76,7 @@ reference/        implementación en Python: la fuente de verdad, probada en el 
   catmod/         núcleo (build, photo, mesh, vmdl, vtex, resource, preview, templates)
   scripts/        CLI, make_golden.py, script para DMM
   tests/          pytest
-backend/          backend en Go: núcleo del mod, API HTTP, Docker y deploy (docs/lessons/01-07)
+backend/          backend en Go: núcleo del mod, API HTTP, Docker y deploy (docs/lessons/01-07; Oracle gratis: 15)
 web/              sitio Astro con el visor 3D (docs/lessons/08-09) — `make web`
 testdata/         golden files: lo que genera el Python y contra lo que se compara el Go
 templates/        archivos base del juego (gitignored, `make fetch`)
@@ -87,13 +87,13 @@ Makefile          make setup / fetch / golden / test
 ## Deploy y operación (GCP Cloud Run)
 
 ```bash
-GCP_PROJECT=mi-proyecto BILLING_ACCOUNT=XXXXXX-XXXXXX-XXXXXX backend/deploy/setup-gcp.sh   # una vez
+GCP_PROJECT=mi-proyecto backend/deploy/setup-gcp.sh                                       # una vez
 GCP_PROJECT=mi-proyecto ALLOWED_ORIGINS=https://mi-sitio.pages.dev make deploy              # cada versión
-GCP_PROJECT=mi-proyecto DRY_RUN=1 backend/deploy/setup-killswitch.sh                        # opcional, recomendado
+GCP_PROJECT=mi-proyecto make budget-guard                                                  # una vez: corte de gasto
 ```
 
-- `setup-gcp.sh` crea el registro privado (con limpieza automática), una cuenta de servicio **sin roles** para la API, exclusiones de logs y un **presupuesto** (US$5 por defecto, `BUDGET_USD`) con avisos al 50/90/100%.
-- El presupuesto solo avisa. El **kill switch** quita el acceso público al servicio cuando se pasa del presupuesto y no borra nada. Para reabrirlo: `gcloud run services add-iam-policy-binding catmod-api --region us-central1 --member allUsers --role roles/run.invoker`.
+- `setup-gcp.sh` crea el registro privado (con limpieza automática), una cuenta de servicio **sin roles** para la API y exclusiones de logs.
+- `make budget-guard` crea el presupuesto (US$5 por defecto, `BUDGET_USD`) y desvincula la facturación cuando el gasto real lo supera (`make budget-guard-test` lo prueba sin cortar nada).
 - `deploy.sh` despliega por digest y rechaza cambios sin commit. Se puede ajustar con `MEMORY`, `GOMEMLIMIT`, `MAX_CONCURRENT_BUILDS`, `MAX_INSTANCES` y `TRUSTED_PROXY_HOPS` (pon `2` si agregas un balanceador o Cloud Armor adelante).
 - El costo máximo, por qué está cada flag y las opciones de protección en el borde están en [docs/SECURITY_AND_COST.md](docs/SECURITY_AND_COST.md).
 

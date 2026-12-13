@@ -1,0 +1,44 @@
+# API + Caddy (HTTPS) on the Oracle VM. deploy.sh copies this file to ~/catmod next to backend/,
+# templates/ and .dockerignore, writes ~/catmod/.env, and runs `docker compose up -d --build`.
+# The image is built ON the VM and never pushed anywhere: Valve's files stay on the machine.
+name: catmod
+
+services:
+  api:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    image: catmod-api:local
+    restart: unless-stopped
+    environment:
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:?set ALLOWED_ORIGINS in .env}
+      MAX_CONCURRENT_BUILDS: ${MAX_CONCURRENT_BUILDS:-2}
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-15}
+      GOMEMLIMIT: ${GOMEMLIMIT:-1700MiB} # soft heap limit under mem_limit 2g
+      TRUSTED_PROXY_HOPS: ${TRUSTED_PROXY_HOPS:-1} # Caddy is the only proxy
+    expose: ["8080"] # reachable only by Caddy, never published on the host
+    mem_limit: 2g
+    pids_limit: 256
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  caddy:
+    image: caddy:2.10.2-alpine
+    restart: unless-stopped
+    depends_on: [api]
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      API_DOMAIN: ${API_DOMAIN:?set API_DOMAIN in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data # Let's Encrypt certificates: keep them, or you hit its rate limits
+      - caddy_config:/config
+
+volumes:
+  caddy_data:
+  caddy_config:
