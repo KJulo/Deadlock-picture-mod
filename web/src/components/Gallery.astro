@@ -48,9 +48,9 @@ const mods = [
   <p class="note">{m.note}</p>
 </section>
 <style>
-  .models { padding-block: clamp(40px, 6vw, 72px) 24px; max-width: 860px; }
+  .models { padding-block: clamp(40px, 6vw, 72px) 24px; }
   .intro { margin: 0 0 20px; color: var(--cream-2); max-width: 68ch; }
-  .grid { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr)); }
+  .grid { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(min(210px, 100%), 1fr)); }
   .model { background: var(--ink-2); border: 1px solid var(--line); display: flex; flex-direction: column; }
   .model img { width: 100%; height: auto; aspect-ratio: 1; display: block; border-bottom: 1px solid var(--line); }
   .body { padding: 16px 18px 18px; display: grid; gap: 8px; flex: 1; align-content: start; }
@@ -62,4 +62,13 @@ const mods = [
   .dl:hover { background: var(--gold-bright); color: var(--ink-1); }
   .size { opacity: 0.75; }
   .note { margin: 14px 0 0; color: var(--muted); font-size: 0.9rem; }
+  .model { transition: border-color 0.2s; }
+  .model:hover { border-color: var(--gold-dim); }
+  @media (max-width: 560px) {
+    .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .body { padding: 10px 10px 12px; gap: 6px; }
+    h3 { font-size: 1.1rem; }
+    .dl { justify-self: stretch; display: grid; text-align: center; margin-top: 2px; padding: 8px 6px; line-height: 1.2; }
+    .size { font-size: 0.8em; }
+  }
 </style>
