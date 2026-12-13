@@ -35,6 +35,7 @@
 *, *::before, *::after { box-sizing: border-box; }
 
 html { -webkit-text-size-adjust: 100%; scroll-padding-top: 76px; }
+@media (max-width: 620px) { html { scroll-padding-top: 112px; } }
 
 body {
   margin: 0;

@@ -57,5 +57,15 @@ const current = (Astro.currentLocale ?? defaultLang) as Lang;
   }
   .langs a:hover { border-color: var(--gold); color: var(--gold); }
   .langs a[aria-current='page'] { background: var(--gold); border-color: var(--gold); color: var(--ink-1); pointer-events: none; }
-  @media (max-width: 620px) { .links { display: none; } .langs { margin-left: auto; } }
+  @media (max-width: 620px) {
+    .bar { flex-wrap: wrap; height: auto; row-gap: 0; padding-block: 10px 0; }
+    .name { font-size: 1.3rem; }
+    .langs { margin-left: auto; }
+    .links {
+      order: 3; flex-basis: 100%; margin: 0 calc(-1 * var(--gutter)); padding: 4px var(--gutter) 2px;
+      gap: 22px; overflow-x: auto; scrollbar-width: none; white-space: nowrap;
+    }
+    .links::-webkit-scrollbar { display: none; }
+    .links a { padding: 8px 0; }
+  }
 </style>

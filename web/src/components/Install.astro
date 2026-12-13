@@ -72,6 +72,10 @@ kill</code></pre>
     padding: 16px clamp(18px, 3vw, 28px); border-bottom: 1px solid var(--line);
   }
   .num { font: 700 1.6rem/1 var(--font-caps); color: var(--gold); }
+  @media (max-width: 520px) {
+    .steps li { grid-template-columns: 30px 1fr; gap: 12px; }
+    .num { font-size: 1.3rem; }
+  }
   .steps p { margin: 0; color: var(--cream-2); }
   .steps :global(strong) { color: var(--cream); font-weight: 500; }
   .steps :global(code) { color: var(--gold-bright); background: var(--ink-3); padding: 1px 5px; }

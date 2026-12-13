@@ -42,6 +42,7 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
   <div class="stage">
     <div class="arch">
       <canvas id="view" aria-label={w.canvas}></canvas>
+      <img class="offline-preview" id="offline-preview" data-src="/og-preview.png" alt="" hidden />
       <div class="overlay" id="overlay" role="status" aria-live="polite" hidden>
         <div class="overlay-body">
           <p id="overlay-text"></p>
@@ -272,6 +273,12 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
     </ol>
   </div>
   </div>
+  <div class="forge-bar" id="forge-bar" hidden>
+    <button type="button" class="forge forge-bar-button" id="forge-mobile" disabled>
+      <span class="spinner" aria-hidden="true"></span>
+      <span id="forge-mobile-label">{w.forgeButton}</span>
+    </button>
+  </div>
 </section>
 
 <script>
@@ -301,6 +308,11 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
   };
   const overlay = (text: string | null, retry = false) => {
     $('overlay').hidden = !text;
+    $('overlay').classList.toggle('offline', retry);
+    const preview = $<HTMLImageElement>('offline-preview');
+    if (retry && !preview.hasAttribute('src')) preview.src = preview.dataset.src!;
+    preview.hidden = !retry;
+    $('overlay').closest('.arch')!.classList.toggle('offline', retry);
     $('overlay-text').textContent = text ?? '';
     $('overlay-retry').hidden = !retry;
   };
@@ -1113,6 +1125,43 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
   let forging = false;
   const forgeLabel = $('forge-label');
   const idleLabel = forgeLabel.textContent;
+  const forgeButton = $<HTMLButtonElement>('forge');
+  const mobileForge = $<HTMLButtonElement>('forge-mobile');
+  const forgeBar = $('forge-bar');
+  let workshopVisible = false;
+  let forgeVisible = true;
+  const updateForgeBar = () => {
+    forgeBar.hidden = !workshopVisible || forgeVisible ||
+      (forgeButton.disabled && !forgeButton.classList.contains('busy'));
+  };
+  const syncMobileForge = () => {
+    mobileForge.disabled = forgeButton.disabled;
+    mobileForge.classList.toggle('busy', forgeButton.classList.contains('busy'));
+    mobileForge.setAttribute('aria-busy', forgeButton.getAttribute('aria-busy') || 'false');
+    $('forge-mobile-label').textContent = forgeLabel.textContent;
+    updateForgeBar();
+  };
+  new MutationObserver(syncMobileForge).observe(forgeButton, {
+    attributes: true, attributeFilter: ['disabled', 'class', 'aria-busy'], childList: true, characterData: true, subtree: true,
+  });
+  syncMobileForge();
+  mobileForge.addEventListener('click', () => {
+    forgeButton.closest('.act')!.scrollIntoView({
+      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+      block: 'start',
+    });
+    forgeButton.click();
+  });
+
+  new IntersectionObserver(([entry]) => {
+    workshopVisible = entry.isIntersecting;
+    updateForgeBar();
+  }).observe($('taller'));
+  new IntersectionObserver(([entry]) => {
+    forgeVisible = entry.isIntersecting;
+    updateForgeBar();
+  }).observe(forgeButton);
+
   const setForging = (on: boolean) => {
     forging = on;
     const button = $<HTMLButtonElement>('forge');
@@ -1184,10 +1233,29 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
     background: radial-gradient(ellipse at 50% 40%, #221e19, #15130f 70%);
   }
   canvas:active { cursor: grabbing; }
+  .offline-preview {
+    position: absolute; top: 6%; left: 50%; translate: -50% 0; width: min(80%, 320px); aspect-ratio: 1;
+    object-fit: cover; object-position: 25% center;
+    /* fade the crop's square edge into the frame and keep the low-res picture small */
+    -webkit-mask-image: radial-gradient(circle, #000 58%, transparent 71%);
+    mask-image: radial-gradient(circle, #000 58%, transparent 71%);
+  }
+  .arch.offline canvas { background: #222; }
+  @media (min-width: 901px) { .offline-preview { top: 40%; translate: -50% -50%; } }
+  .arch.offline .view-tools, .arch.offline .legend { display: none; }
   .overlay {
     position: absolute; inset: 9px; display: grid; place-items: center; padding: 15%;
     text-align: center; font: 600 1.35rem/1.35 var(--font-display); color: var(--cream);
     background: rgba(15, 13, 11, 0.82);
+  }
+  .overlay.offline {
+    align-items: end; padding: 20px; background: transparent; pointer-events: none;
+    font-size: 1.1rem;
+  }
+  .overlay.offline .overlay-body {
+    width: min(100%, 360px); padding: 14px 18px; gap: 10px;
+    background: rgba(15, 13, 11, 0.9); border: 1px solid var(--gold-dim);
+    pointer-events: auto;
   }
   .overlay-body { display: grid; gap: 16px; justify-items: center; }
   .overlay-body p { margin: 0; }
@@ -1300,7 +1368,7 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
   }
   input[type='range'] { width: 100%; accent-color: var(--gold); }
 
-  .shapes { border: 0; margin: 0 0 20px; padding: 0; display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+  .shapes { border: 0; margin: 0 0 20px; padding: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
   .shape, .layout {
     position: relative; display: grid; justify-items: center; gap: 6px; text-align: center; cursor: pointer;
     background: var(--ink-1); border: 1px solid var(--line); color: var(--cream-2);
@@ -1365,7 +1433,7 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
   .back-opts, .finish-opts { border: 0; margin: 0; padding: 0; }
   .finish-opts { margin-top: 14px; }
   .finish-opts legend { margin-bottom: 8px; color: var(--cream-2); }
-  .finish-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: 6px; }
+  .finish-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 104px), 1fr)); gap: 6px; }
   .back-opts legend { margin-bottom: 8px; color: var(--cream-2); }
   .back-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
   .back-opt {
@@ -1373,6 +1441,7 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
     font: 600 0.95rem/1.1 var(--font-caps); text-transform: uppercase; letter-spacing: 0.03em;
     background: var(--ink-2); border: 1px solid var(--line); color: var(--cream-2);
     transition: border-color 0.2s, background 0.2s, color 0.2s;
+    min-width: 0; text-align: center; overflow-wrap: anywhere;
   }
   .back-opt input { position: absolute; opacity: 0; }
   .back-opt:hover { border-color: var(--gold-dim); color: var(--cream); }
@@ -1403,6 +1472,7 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
   }
   .forge:hover:not(:disabled) { background: var(--gold-bright); }
   .forge:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 var(--gold-dim); }
+  .forge-bar { display: none; }
   .forge:disabled { cursor: not-allowed; color: var(--muted); background: var(--ink-3); box-shadow: 0 4px 0 #0e0d0c; }
   /* forging: still gold (it is working, not unavailable), with a spinner before the label */
   .forge.busy:disabled { cursor: progress; color: var(--ink-1); background: var(--gold); box-shadow: 0 4px 0 var(--gold-dim); }
@@ -1434,12 +1504,41 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
   [hidden] { display: none !important; }
 
   @media (max-width: 900px) {
+    .workshop { padding-bottom: calc(110px + env(safe-area-inset-bottom)); }
+    .forge-bar {
+      display: block; position: fixed; inset: auto 0 0; z-index: 45;
+      padding: 10px var(--gutter) calc(14px + env(safe-area-inset-bottom));
+      background: rgba(17, 16, 15, 0.78); border-top: 1px solid var(--line);
+      -webkit-backdrop-filter: blur(12px) saturate(1.1); backdrop-filter: blur(12px) saturate(1.1);
+    }
+    .forge-bar-button { min-height: 48px; font-size: 1.35rem; }
     .ws-grid { grid-template-columns: 1fr; }
     .stage { position: static; }
     .arch { aspect-ratio: 1 / 1; max-height: 70vh; width: 100%; margin-inline: auto; }
   }
+  @media (max-width: 1100px) and (min-width: 901px) {
+    .shapes { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  }
+  /* touch screens: bigger targets (swatches, small tool buttons) */
+  @media (pointer: coarse) {
+    .swatch span:not(.visually-hidden), .swatch.custom input { width: 42px; height: 42px; }
+    .swatches { gap: 12px; }
+    .tool { height: 44px; min-width: 44px; }
+    .vt { height: 42px; min-width: 42px; }
+    .viewer-controls label { min-height: 42px; }
+  }
   @media (max-width: 520px) {
-    .shapes { grid-template-columns: repeat(3, 1fr); }
+    .shapes { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .shape { padding: 10px 2px 8px; font-size: 0.82rem; }
+    .shape svg { width: 30px; height: 30px; }
+    .viewer-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .viewer-controls label { justify-content: center; padding: 0 8px; }
+    .viewer-controls .lod { grid-column: 1 / -1; }
+    .viewer-controls select { flex: 1; min-width: 0; }
+    .bench { padding: 18px 14px; }
+    .finish-row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .back-opt { font-size: 0.82rem; padding: 9px 2px; }
+    .act h3 { font-size: 1.5rem; }
     .layouts { grid-template-columns: repeat(2, 1fr); }
     .sticker-opts { grid-template-columns: 1fr; }
     .advanced-sliders { grid-template-columns: 1fr; }
