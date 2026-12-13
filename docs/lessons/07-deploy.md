@@ -74,9 +74,11 @@ presupuesto (US$5) ──Pub/Sub──> función billing-guard ──> desvincul
 - Al llegar al 50 %, 90 % y 100 % del presupuesto también te llega un correo.
 
 ```
-! GCP_PROJECT=tu-id make budget-guard        # instala o actualiza (BUDGET_USD=10 para cambiar el monto)
+! GCP_PROJECT=tu-id make budget-guard        # instala o actualiza (BUDGET_AMOUNT=10 para cambiar el monto)
 ! GCP_PROJECT=tu-id make budget-guard-test   # mensaje falso "sobre presupuesto" marcado como prueba: solo deja un log
 ```
+
+El monto va en la moneda de la cuenta de facturación (Google rechaza cualquier otra). Una cuenta en USD usa 5 por defecto; con una cuenta en CLP hay que poner el monto, por ejemplo `BUDGET_AMOUNT=5000`. **El presupuesto vive en la cuenta de facturación:** si cambias el proyecto a otra cuenta, vuelve a correr `make budget-guard`, o el proyecto queda sin tope.
 
 Si alguna vez se dispara, la API queda caída hasta que vuelvas a vincular la facturación:
 `gcloud billing projects link tu-id --billing-account <ID>` (el ID está en Facturación). Desactivar la facturación puede borrar recursos; las imágenes del registro se vuelven a generar con `make deploy`.
