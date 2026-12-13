@@ -6,15 +6,26 @@ on:
     paths: ["backend/**", "testdata/**", ".github/workflows/backend.yml"]
   pull_request:
     paths: ["backend/**", "testdata/**", ".github/workflows/backend.yml"]
+# Hardening: actions pinned to full commit SHAs (a moved tag cannot inject code), a read-only
+# token, no secrets, and plain `pull_request` (never pull_request_target): fork PRs run with no
+# write access and no secrets. Bump pins with Dependabot or Renovate (docs/SECURITY_AND_COST.md).
+permissions:
+  contents: read
+concurrency: # a new push cancels the older run of the same branch / PR
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: backend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false # the job never pushes: don't leave the token in .git/config
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version-file: backend/go.mod
           cache-dependency-path: backend/go.sum

@@ -105,8 +105,14 @@ func (s *Server) cors(next http.Handler) http.Handler {
 
 func securityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.Header().Set("Referrer-Policy", "no-referrer")
+		h := w.Header()
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Referrer-Policy", "no-referrer")
+		// The API serves only JSON and binaries: nothing may run, embed or frame it.
+		h.Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'; sandbox")
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("Strict-Transport-Security", "max-age=31536000")
+		h.Set("Cross-Origin-Opener-Policy", "same-origin")
 		next.ServeHTTP(w, r)
 	})
 }
@@ -211,51 +217,79 @@ func (l *ipLimiter) evictOldestLocked() {
 	}
 }
 
-// clientIP extracts the client's IP address, preferring the rightmost valid IP in X-Forwarded-For
-// (Cloud Run / Google Front End appends the real client IP on the right) and falling back to RemoteAddr.
-func clientIP(r *http.Request) string {
-	values := r.Header.Values("X-Forwarded-For")
-	for i := len(values) - 1; i >= 0; i-- {
-		parts := strings.Split(values[i], ",")
-		for j := len(parts) - 1; j >= 0; j-- {
-			entry := strings.TrimSpace(parts[j])
-			if entry == "" {
-				continue
-			}
-			if addr, err := netip.ParseAddr(entry); err == nil {
-				return addr.Unmap().String()
-			}
-			if host, _, err := net.SplitHostPort(entry); err == nil {
-				if addr, err := netip.ParseAddr(host); err == nil {
-					return addr.Unmap().String()
+// clientIP returns the rate-limit key of the client.
+//
+// trustedHops says how many proxies in front of the server append to X-Forwarded-For:
+//   - 1 (Cloud Run reached on its run.app URL): Google's front end appends the real client IP as the
+//     rightmost entry, so that entry is the only one the client cannot forge.
+//   - 2 (an external HTTPS load balancer in front of Cloud Run): the client IP is second from the right.
+//   - 0 or less: X-Forwarded-For is ignored (server exposed directly); RemoteAddr is used.
+//
+// Only the entry at the trusted position is used: entries further left are client-supplied and
+// would let anyone pick their own bucket. IPv6 addresses are keyed by their /64 prefix, because a
+// single subscriber usually owns a whole /64 and could otherwise rotate addresses for free buckets.
+func clientIP(r *http.Request, trustedHops int) string {
+	if trustedHops > 0 {
+		var entries []string
+		for _, v := range r.Header.Values("X-Forwarded-For") {
+			for _, e := range strings.Split(v, ",") {
+				if e = strings.TrimSpace(e); e != "" {
+					entries = append(entries, e)
 				}
 			}
 		}
-	}
-	if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
-		if addr, err := netip.ParseAddr(host); err == nil {
-			return addr.Unmap().String()
+		if len(entries) >= trustedHops {
+			if addr, ok := parseAddr(entries[len(entries)-trustedHops]); ok {
+				return ipKey(addr)
+			}
 		}
-		return host
+	}
+	if addr, ok := parseAddr(r.RemoteAddr); ok {
+		return ipKey(addr)
 	}
 	return strings.TrimSpace(r.RemoteAddr)
 }
 
-// rateLimit enforces per-IP rate limits on expensive endpoints (POST /api/texture and POST /api/build).
-// Read-only endpoints (/healthz, /api/defaults, /api/mesh) and OPTIONS preflights are exempt.
+// parseAddr accepts "ip" or "ip:port" / "[ipv6]:port".
+func parseAddr(s string) (netip.Addr, bool) {
+	s = strings.TrimSpace(s)
+	if addr, err := netip.ParseAddr(s); err == nil {
+		return addr.Unmap().WithZone(""), true
+	}
+	if host, _, err := net.SplitHostPort(s); err == nil {
+		if addr, err := netip.ParseAddr(host); err == nil {
+			return addr.Unmap().WithZone(""), true
+		}
+	}
+	return netip.Addr{}, false
+}
+
+// ipKey is an IPv4 address as is, or the /64 network of an IPv6 address.
+func ipKey(addr netip.Addr) string {
+	if addr.Is6() {
+		if p, err := addr.Prefix(64); err == nil {
+			return p.String()
+		}
+	}
+	return addr.String()
+}
+
+// rateLimit enforces per-IP rate limits on the endpoints that cost CPU or egress: POST /api/texture,
+// POST /api/build and GET /api/mesh (~100 KB gzipped per call, uncached for the medallions).
+// /healthz, /api/defaults and OPTIONS preflights are exempt.
 func (s *Server) rateLimit(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var lim *ipLimiter
-		if r.Method == http.MethodPost {
-			switch r.URL.Path {
-			case "/api/texture":
-				lim = s.textureLimiter
-			case "/api/build":
-				lim = s.buildLimiter
-			}
+		switch {
+		case r.Method == http.MethodPost && r.URL.Path == "/api/texture":
+			lim = s.textureLimiter
+		case r.Method == http.MethodPost && r.URL.Path == "/api/build":
+			lim = s.buildLimiter
+		case (r.Method == http.MethodGet || r.Method == http.MethodHead) && r.URL.Path == "/api/mesh":
+			lim = s.meshLimiter
 		}
 		if lim != nil {
-			if ok, retryAfter := lim.allow(clientIP(r)); !ok {
+			if ok, retryAfter := lim.allow(clientIP(r, s.cfg.TrustedProxyHops)); !ok {
 				w.Header().Set("Retry-After", strconv.Itoa(retryAfter))
 				writeError(w, &apiError{http.StatusTooManyRequests, "rate_limited", "too many requests, try again in a few seconds"})
 				return

@@ -84,6 +84,19 @@ docs/             WEB_PLAN.md y lecciones
 Makefile          make setup / fetch / golden / test
 ```
 
+## Deploy y operación (GCP Cloud Run)
+
+```bash
+GCP_PROJECT=mi-proyecto backend/deploy/setup-gcp.sh                                       # una vez
+GCP_PROJECT=mi-proyecto ALLOWED_ORIGINS=https://mi-sitio.pages.dev make deploy              # cada versión
+GCP_PROJECT=mi-proyecto make budget-guard                                                  # una vez: corte de gasto
+```
+
+- `setup-gcp.sh` crea el registro privado (con limpieza automática), una cuenta de servicio **sin roles** para la API y exclusiones de logs.
+- `make budget-guard` crea el presupuesto (US$5 por defecto, `BUDGET_USD`) y desvincula la facturación cuando el gasto real lo supera (`make budget-guard-test` lo prueba sin cortar nada).
+- `deploy.sh` despliega por digest y rechaza cambios sin commit. Se puede ajustar con `MEMORY`, `GOMEMLIMIT`, `MAX_CONCURRENT_BUILDS`, `MAX_INSTANCES` y `TRUSTED_PROXY_HOPS` (pon `2` si agregas un balanceador o Cloud Armor adelante).
+- El costo máximo, por qué está cada flag y las opciones de protección en el borde están en [docs/SECURITY_AND_COST.md](docs/SECURITY_AND_COST.md).
+
 ## Notas
 
 - Solo cambia tu cliente: los demás jugadores no ven nada distinto.

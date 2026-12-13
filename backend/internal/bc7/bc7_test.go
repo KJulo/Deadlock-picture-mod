@@ -112,3 +112,16 @@ func TestSpeed2048(t *testing.T) {
 	}
 	t.Logf("2048x2048 BC7: %v", time.Since(start))
 }
+
+func TestRejectsOversizeAndNegative(t *testing.T) {
+	if _, err := Encode(nil, MaxSide+4, 4, Linear); err == nil {
+		t.Error("Encode accepted a side over MaxSide")
+	}
+	if _, err := Decode(make([]byte, 16), -4, -4); err == nil {
+		t.Error("Decode accepted negative sizes")
+	}
+	// 2^32 x 2^32 would overflow width*height*4 to 0 and pass the length check with no data
+	if _, err := Encode(nil, 1<<32, 1<<32, Linear); err == nil {
+		t.Error("Encode accepted an overflowing size")
+	}
+}

@@ -24,6 +24,10 @@ import (
 // BlockSize is the size of one compressed 4x4 block.
 const BlockSize = 16
 
+// MaxSide bounds both sides (the textures are 2048 at most; D3D's limit is 16384). It keeps the
+// size arithmetic far from overflowing int and C's int, which the C encoder indexes with.
+const MaxSide = 16384
+
 var initOnce sync.Once
 
 // Mode picks the error metric the encoder minimises.
@@ -37,8 +41,8 @@ const (
 // Encode compresses an RGBA8 image (4 bytes per pixel, rows top to bottom) whose width and
 // height are multiples of 4. The result has (w/4)*(h/4) blocks in row-major order.
 func Encode(rgba []byte, width, height int, mode Mode) ([]byte, error) {
-	if width <= 0 || height <= 0 || width%4 != 0 || height%4 != 0 {
-		return nil, fmt.Errorf("bc7: size %dx%d is not a positive multiple of 4", width, height)
+	if width <= 0 || height <= 0 || width%4 != 0 || height%4 != 0 || width > MaxSide || height > MaxSide {
+		return nil, fmt.Errorf("bc7: size %dx%d is not a positive multiple of 4 up to %d", width, height, MaxSide)
 	}
 	if len(rgba) != width*height*4 {
 		return nil, fmt.Errorf("bc7: got %d bytes, want %d", len(rgba), width*height*4)
@@ -76,7 +80,7 @@ func Encode(rgba []byte, width, height int, mode Mode) ([]byte, error) {
 
 // Decode expands BC7 blocks back to an RGBA8 image (for tests and quality checks).
 func Decode(blocks []byte, width, height int) ([]byte, error) {
-	if width%4 != 0 || height%4 != 0 || len(blocks) != (width/4)*(height/4)*BlockSize {
+	if width <= 0 || height <= 0 || width > MaxSide || height > MaxSide || width%4 != 0 || height%4 != 0 || len(blocks) != (width/4)*(height/4)*BlockSize {
 		return nil, fmt.Errorf("bc7: %d bytes do not match %dx%d", len(blocks), width, height)
 	}
 	rgba := make([]byte, width*height*4)
