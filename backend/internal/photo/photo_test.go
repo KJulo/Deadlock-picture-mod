@@ -123,7 +123,7 @@ func TestOrientationMatchesPIL(t *testing.T) {
 }
 
 // jpegWithOrientation builds a JPEG with an EXIF APP1 segment carrying the orientation tag.
-func jpegWithOrientation(t *testing.T, w, h, orientation int) []byte {
+func jpegWithOrientation(t testing.TB, w, h, orientation int) []byte {
 	t.Helper()
 	img := image.NewRGBA(image.Rect(0, 0, w, h))
 	var buf bytes.Buffer
@@ -223,7 +223,7 @@ func TestJPEGFastPathMatchesDraw(t *testing.T) {
 	dec, _ := jpeg.Decode(bytes.NewReader(buf.Bytes()))
 	ref := image.NewNRGBA(dec.Bounds())
 	draw.Draw(ref, ref.Bounds(), dec, image.Point{}, draw.Src)
-	got := toRGB(dec)
+	got := toRGB(dec, MaxSide)
 	for i := 0; i < 64*48; i++ {
 		for c := 0; c < 3; c++ {
 			if got.Pix[i*3+c] != ref.Pix[i*4+c] {
