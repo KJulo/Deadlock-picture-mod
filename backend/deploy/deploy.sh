@@ -11,6 +11,15 @@ SERVICE="${GCP_SERVICE:-catmod-api}"
 RUNTIME_SA="${GCP_RUNTIME_SA:-catmod-run@$GCP_PROJECT.iam.gserviceaccount.com}"
 ORIGINS="${ALLOWED_ORIGINS:-http://localhost:4321}"
 MAX_INSTANCES="${MAX_INSTANCES:-2}"
+# Memory sizing (measured, see docs/SECURITY_AND_COST.md "Memory"): GOMEMLIMIT is a soft heap
+# limit that makes Go's GC work harder before the container's hard limit OOM-kills every
+# in-flight request. Alternatives: MEMORY=2Gi GOMEMLIMIT=1700MiB, or MAX_CONCURRENT_BUILDS=1.
+MEMORY="${MEMORY:-1Gi}"
+GOMEMLIMIT_VALUE="${GOMEMLIMIT:-800MiB}"
+BUILDS="${MAX_CONCURRENT_BUILDS:-2}"
+# Proxies in front of the app whose X-Forwarded-For entry is trusted: 1 = Cloud Run direct
+# (Google's front end). Set 2 if an external load balancer / Cloud Armor sits in front.
+PROXY_HOPS="${TRUSTED_PROXY_HOPS:-1}"
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 
 [ -f "$ROOT/templates/models/props_gameplay/soul_container/soul_container.vmdl_c" ] ||
@@ -49,7 +58,8 @@ DIGEST_REF="$(docker inspect --format '{{range .RepoDigests}}{{println .}}{{end}
 
 # Flags, and why (worst-case bill math in docs/SECURITY_AND_COST.md):
 #   --service-account         dedicated SA with no project roles, not the default compute SA (Editor)
-#   --cpu 2 --memory 1Gi      a build uses every core; 2 vCPU builds in ~2 s
+#   --cpu 2 --memory 1Gi      a build uses every core; 2 vCPU builds in ~2 s (worst case ~6 s)
+#                             GOMEMLIMIT stays ~20% under --memory (Go heap + stacks + runtime)
 #   --concurrency 4           up to 4 requests per instance (2 build, 2 wait in the app's queue);
 #                             keep it at about 2 x MAX_CONCURRENT_BUILDS so queued uploads fit in RAM
 #   --max-instances 2         hard cap on compute: the most this can cost is 2 instances busy 24/7
@@ -64,11 +74,11 @@ DIGEST_REF="$(docker inspect --format '{{range .RepoDigests}}{{println .}}{{end}
 echo "==> deploying $SERVICE ($DIGEST_REF)"
 gcloud run deploy "$SERVICE" --project "$GCP_PROJECT" --region "$REGION" --image "$DIGEST_REF" \
   --service-account "$RUNTIME_SA" \
-  --cpu 2 --memory 1Gi --concurrency 4 --max-instances "$MAX_INSTANCES" --min-instances 0 \
+  --cpu 2 --memory "$MEMORY" --concurrency 4 --max-instances "$MAX_INSTANCES" --min-instances 0 \
   --cpu-throttling --cpu-boost --timeout 120 --ingress all --execution-environment gen1 \
   --allow-unauthenticated \
   --labels "app=catmod,commit=${TAG//[^a-z0-9-]/-}" \
-  --set-env-vars "^@^ALLOWED_ORIGINS=$ORIGINS@MAX_CONCURRENT_BUILDS=2@MAX_UPLOAD_MB=15@RATE_LIMIT_RPM=60@BUILD_RATE_LIMIT_RPM=10"
+  --set-env-vars "^@^ALLOWED_ORIGINS=$ORIGINS@MAX_CONCURRENT_BUILDS=$BUILDS@MAX_UPLOAD_MB=15@RATE_LIMIT_RPM=60@BUILD_RATE_LIMIT_RPM=10@GOMEMLIMIT=$GOMEMLIMIT_VALUE@TRUSTED_PROXY_HOPS=$PROXY_HOPS"
 
 URL="$(gcloud run services describe "$SERVICE" --project "$GCP_PROJECT" --region "$REGION" --format 'value(status.url)')"
 echo "==> $URL"
