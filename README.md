@@ -84,6 +84,19 @@ docs/             WEB_PLAN.md y lecciones
 Makefile          make setup / fetch / golden / test
 ```
 
+## Deploy y operación (GCP Cloud Run)
+
+```bash
+GCP_PROJECT=mi-proyecto BILLING_ACCOUNT=XXXXXX-XXXXXX-XXXXXX backend/deploy/setup-gcp.sh   # una vez
+GCP_PROJECT=mi-proyecto ALLOWED_ORIGINS=https://mi-sitio.pages.dev make deploy              # cada versión
+GCP_PROJECT=mi-proyecto DRY_RUN=1 backend/deploy/setup-killswitch.sh                        # opcional, recomendado
+```
+
+- `setup-gcp.sh` crea el registro privado (con limpieza automática), una cuenta de servicio **sin roles** para la API, exclusiones de logs y un **presupuesto** (US$5 por defecto, `BUDGET_USD`) con avisos al 50/90/100%.
+- El presupuesto solo avisa. El **kill switch** quita el acceso público al servicio cuando se pasa del presupuesto y no borra nada. Para reabrirlo: `gcloud run services add-iam-policy-binding catmod-api --region us-central1 --member allUsers --role roles/run.invoker`.
+- `deploy.sh` despliega por digest y rechaza cambios sin commit. Se puede ajustar con `MEMORY`, `GOMEMLIMIT`, `MAX_CONCURRENT_BUILDS`, `MAX_INSTANCES` y `TRUSTED_PROXY_HOPS` (pon `2` si agregas un balanceador o Cloud Armor adelante).
+- El costo máximo, por qué está cada flag y las opciones de protección en el borde están en [docs/SECURITY_AND_COST.md](docs/SECURITY_AND_COST.md).
+
 ## Notas
 
 - Solo cambia tu cliente: los demás jugadores no ven nada distinto.
