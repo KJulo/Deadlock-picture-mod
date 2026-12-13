@@ -42,7 +42,7 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
   <div class="stage">
     <div class="arch">
       <canvas id="view" aria-label={w.canvas}></canvas>
-      <img class="offline-preview" id="offline-preview" src="/og-preview.png" alt="" hidden />
+      <img class="offline-preview" id="offline-preview" data-src="/og-preview.png" alt="" hidden />
       <div class="overlay" id="overlay" role="status" aria-live="polite" hidden>
         <div class="overlay-body">
           <p id="overlay-text"></p>
@@ -303,7 +303,9 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
   const overlay = (text: string | null, retry = false) => {
     $('overlay').hidden = !text;
     $('overlay').classList.toggle('offline', retry);
-    $('offline-preview').hidden = !retry;
+    const preview = $<HTMLImageElement>('offline-preview');
+    if (retry && !preview.hasAttribute('src')) preview.src = preview.dataset.src!;
+    preview.hidden = !retry;
     $('overlay').closest('.arch')!.classList.toggle('offline', retry);
     $('overlay-text').textContent = text ?? '';
     $('overlay-retry').hidden = !retry;
