@@ -9,15 +9,16 @@ export const defaultLang: Lang = 'es';
 const es = {
   meta: {
     title: '{name} — tu foto en el contenedor de almas',
+    ogTitle: 'Tu foto en el contenedor de almas de Deadlock',
     tagline: 'Encierra a quien quieras en el contenedor de almas.',
     description:
-      'Convierte tu foto en el contenedor de almas de Deadlock: vista previa 3D fiel al juego y un .vpk listo para Deadlock Mod Manager.',
+      'Pon tu foto en el contenedor de almas, o descarga uno de los Gatonejos en 3D. Vista previa fiel al juego y un .vpk listo para Deadlock Mod Manager.',
   },
   header: {
     home: '{name}, inicio',
     sections: 'Secciones',
     workshop: 'Taller',
-    models: 'Modelos',
+    models: 'Gatonejos',
     install: 'Instalar',
     faq: 'Preguntas',
     language: 'Idioma',
@@ -135,7 +136,7 @@ const es = {
     internal: 'Error interno del servidor.',
   },
   models: {
-    title: 'Modelos 3D',
+    title: 'Gatonejos',
     intro: 'Contenedores de almas con un modelo 3D completo en vez de la esfera. Se descargan listos, sin editar: instálalos igual que tu mod.',
     download: 'Descargar',
     items: {
@@ -193,15 +194,16 @@ export type Dict = typeof es;
 const en: Dict = {
   meta: {
     title: '{name} — your photo on the soul container',
+    ogTitle: "Your photo on Deadlock's soul container",
     tagline: 'Lock anyone you like inside the soul container.',
     description:
-      "Turn your photo into Deadlock's soul container: a game-faithful 3D preview and a .vpk ready for Deadlock Mod Manager.",
+      'Put your photo on the soul container, or download one of the 3D Gatonejos. A game-faithful preview and a .vpk ready for Deadlock Mod Manager.',
   },
   header: {
     home: '{name}, home',
     sections: 'Sections',
     workshop: 'Workshop',
-    models: '3D models',
+    models: 'Gatonejos',
     install: 'Install',
     faq: 'FAQ',
     language: 'Language',
@@ -317,7 +319,7 @@ const en: Dict = {
     internal: 'Internal server error.',
   },
   models: {
-    title: '3D models',
+    title: 'Gatonejos',
     intro: 'Soul containers with a full 3D model instead of the sphere. Ready to download, no editing: install them like your own mod.',
     download: 'Download',
     items: {

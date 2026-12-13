@@ -31,8 +31,8 @@ const linkHref = (html, rel, extra = '') => {
   return match?.match(/\bhref="([^"]+)"/i)?.[1] ?? null;
 };
 
-test('og-preview.png exists in public/ and dist/', () => {
-  for (const rel of ['public/og-preview.png', 'dist/og-preview.png']) {
+test('og-card.jpg exists in public/ and dist/', () => {
+  for (const rel of ['public/og-card.jpg', 'dist/og-card.jpg']) {
     const file = new URL(`../${rel}`, import.meta.url);
     assert.ok(existsSync(file), `${rel} is missing`);
     assert.ok(statSync(file).size > 0, `${rel} is empty`);
@@ -41,7 +41,7 @@ test('og-preview.png exists in public/ and dist/', () => {
 
 for (const [lang, { file, path, locale }] of Object.entries(pages)) {
   const expectedCanonical = new URL(path, siteOrigin).href;
-  const expectedImage = new URL('/og-preview.png', siteOrigin).href;
+  const expectedImage = new URL('/og-card.jpg', siteOrigin).href;
 
   test(`${lang}: canonical and hreflang links`, () => {
     const html = read(file);
@@ -54,7 +54,7 @@ for (const [lang, { file, path, locale }] of Object.entries(pages)) {
   test(`${lang}: OpenGraph and Twitter Card metadata`, () => {
     const html = read(file);
     assert.equal(metaContent(html, 'og:type'), 'website');
-    assert.equal(metaContent(html, 'og:site_name'), 'Soul Container Mod');
+    assert.equal(metaContent(html, 'og:site_name'), 'Custom Soul Container + Gatonejos');
     assert.equal(metaContent(html, 'og:url'), expectedCanonical);
     assert.equal(metaContent(html, 'og:locale'), locale);
     assert.equal(metaContent(html, 'og:image'), expectedImage);

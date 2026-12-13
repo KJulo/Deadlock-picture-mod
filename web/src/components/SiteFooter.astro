@@ -4,11 +4,12 @@ import { useDict } from '../i18n/ui';
 const t = useDict(Astro.currentLocale);
 ---
 <footer class="site-footer wrap">
-  <p class="name">{SITE.name}</p>
+  <p class="name">{SITE.product}<span class="sub caps">+ {SITE.collection}</span></p>
   <p class="disclaimer">{t.footer.disclaimer}</p>
 </footer>
 <style>
   .site-footer { display: grid; justify-items: center; gap: 10px; padding-block: 56px 72px; text-align: center; }
-  .name { margin: 0; font: 800 1.4rem/1 var(--font-display); color: var(--cream); }
+  .name { display: grid; justify-items: center; gap: 6px; margin: 0; font: 800 1.4rem/1 var(--font-display); color: var(--cream); }
+  .sub { font-size: 0.85rem; letter-spacing: 0.16em; color: var(--gold); }
   .disclaimer { margin: 0; font-size: 0.9rem; color: var(--muted); }
 </style>

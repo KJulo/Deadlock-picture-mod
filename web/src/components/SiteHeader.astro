@@ -11,7 +11,10 @@ const current = (Astro.currentLocale ?? defaultLang) as Lang;
         <circle cx="20" cy="20" r="15" class="ring" />
         <circle cx="20" cy="20" r="6.5" class="soul" />
       </svg>
-      <span class="name">{SITE.name}</span>
+      <span class="wordmark">
+        <span class="name">{SITE.product}</span>
+        <span class="sub caps">+ {SITE.collection}</span>
+      </span>
     </a>
     <nav class="links" aria-label={t.header.sections}>
       <a class="caps" href="#taller">{t.header.workshop}</a>
@@ -40,7 +43,9 @@ const current = (Astro.currentLocale ?? defaultLang) as Lang;
   .mark svg { width: 32px; height: 32px; }
   .ring { fill: none; stroke: var(--gold); stroke-width: 3; }
   .soul { fill: var(--soul); filter: drop-shadow(0 0 4px rgba(41, 255, 201, 0.7)); }
+  .wordmark { display: grid; gap: 3px; }
   .name { font-family: var(--font-display); font-weight: 800; font-size: 1.55rem; line-height: 1; color: var(--cream); }
+  .sub { font-size: 0.8rem; line-height: 1; letter-spacing: 0.16em; color: var(--gold); }
   .mark:hover .name { color: var(--gold-bright); }
 
   .links { display: flex; gap: clamp(14px, 2.5vw, 28px); margin-inline: auto; }
@@ -59,7 +64,8 @@ const current = (Astro.currentLocale ?? defaultLang) as Lang;
   .langs a[aria-current='page'] { background: var(--gold); border-color: var(--gold); color: var(--ink-1); pointer-events: none; }
   @media (max-width: 620px) {
     .bar { flex-wrap: wrap; height: auto; row-gap: 0; padding-block: 10px 0; }
-    .name { font-size: 1.3rem; }
+    .name { font-size: 1.25rem; }
+    .sub { font-size: 0.72rem; }
     .langs { margin-left: auto; }
     .links {
       order: 3; flex-basis: 100%; margin: 0 calc(-1 * var(--gutter)); padding: 4px var(--gutter) 2px;
