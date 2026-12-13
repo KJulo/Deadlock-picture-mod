@@ -116,6 +116,8 @@ const es = {
     tooBigTotal: 'Las fotos suman {size} MB; el máximo total es {max} MB.',
     forging: 'Forjando…',
     done: 'Hecho. Instálalo con Deadlock Mod Manager.',
+    rateLimited: 'Demasiadas solicitudes; la vista previa se actualiza en {s} s.',
+    rateLimitedBuild: 'Demasiadas forjas seguidas; espera {s} s e inténtalo de nuevo.',
   },
   // Backend error codes (backend/internal/api) → message. Unknown codes fall back to the server's text.
   errors: {
@@ -297,6 +299,8 @@ const en: Dict = {
     tooBigTotal: 'The photos total {size} MB; the maximum total is {max} MB.',
     forging: 'Forging…',
     done: 'Done. Install it with Deadlock Mod Manager.',
+    rateLimited: 'Too many requests; the preview updates in {s} s.',
+    rateLimitedBuild: 'Too many builds in a row; wait {s} s and try again.',
   },
   errors: {
     bad_photo: 'The photo could not be read; use JPEG, PNG, GIF or WebP.',

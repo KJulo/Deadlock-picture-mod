@@ -276,6 +276,8 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
 <script>
   import { createApi } from '../lib/preview/api.js';
   import { FINISHES, matchFinish } from '../lib/finishes.js';
+  import { createPacer, isThrottled } from '../lib/preview/traffic.js';
+  import { preparePhoto } from '../lib/preview/photo.js';
 
   // Localized strings, rendered into the section by the server (see `messages` above).
   const M: { workshop: Record<string, string>; status: Record<string, string>; errors: Record<string, string> } =
@@ -376,7 +378,7 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
     seals.forEach((s,i) => {
       const button = document.createElement('button'); button.type = 'button'; button.className = 'seal-choice';
       button.setAttribute('aria-label', `${M.workshop.sealName} ${i+1}`); button.setAttribute('aria-pressed', String(i === selected));
-      const img = document.createElement('img'); const url = URL.createObjectURL(s.file); img.src = url; img.onload = () => URL.revokeObjectURL(url); img.alt = ''; button.append(img, document.createTextNode(String(i+1)));
+      const img = document.createElement('img'); const url = URL.createObjectURL(s.file); img.src = url; img.onload = img.onerror = () => URL.revokeObjectURL(url); img.alt = ''; button.append(img, document.createTextNode(String(i+1)));
       button.onclick = () => selectSeal(i); list.append(button);
     });
     const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'tool'; remove.textContent = '×'; remove.title = M.workshop.deleteSeal; remove.setAttribute('aria-label', M.workshop.deleteSeal); remove.disabled = seals.length <= 1 || isMedallions();
@@ -410,6 +412,12 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
   });
   let inflight: AbortController | null = null;
   let timer = 0;
+  // Previews are paced to the backend's per-IP rate limit (60 texture requests a minute by
+  // default; /api/defaults may say otherwise) and wait out a 429's Retry-After (traffic.js).
+  let pacer = createPacer({ rate: 1, burst: 8, minGapMs: 250 });
+  let buildBlockedUntil = 0;
+  const throttled = (e: any, key: 'rateLimited' | 'rateLimitedBuild', delayMs: number) =>
+    status(msg(key, { s: Math.ceil(delayMs / 1000) }), true);
 
   // --- viewer --------------------------------------------------------------------------------
   let initializing = false;
@@ -441,7 +449,8 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
       const [{ createViewer }, mesh, defaults] = await Promise.all([
         import('../lib/preview/viewer.js'), api.mesh(3), api.defaults(),
       ]);
-      maxBytes = defaults.max_upload_bytes;
+      if (defaults.max_upload_bytes > 0) maxBytes = defaults.max_upload_bytes;
+      if (defaults.rate_limit_rpm > 0) pacer = createPacer({ rate: defaults.rate_limit_rpm / 60, burst: 8, minGapMs: 250 });
       $('max-mb').textContent = String(Math.round(maxBytes / (1 << 20)));
       viewer = createViewer($<HTMLCanvasElement>('view'), { mesh, background: 0x15130f, onSelect: (i: number) => selectSeal(i), onMove: (dir: number[], done: boolean) => { seals[selected].dir = dir; renderSeals(); clearTimeout(timer); if (done) refresh(); else { timer = window.setTimeout(() => refresh(512), 100); } } });
       if (reducedMotion) { viewer.set({ spin: false }); $<HTMLInputElement>('opt-spin').checked = false; }
@@ -493,8 +502,14 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
   const isMedallions = () => checked('shape') === 'medallions';
   // medallions are the seals plus their ring, capped at 45° so neighbours never overlap
   const capDeg = () => Math.min(45, +$<HTMLInputElement>('sticker_deg').value + +$<HTMLInputElement>('ring_deg').value);
+  let meshRequest: AbortController | null = null;
   const reloadMesh = async () => {
-    try { viewer?.setMesh(await api.mesh(lod(), checked('shape') ?? 'sphere', capDeg())); } catch (e: any) { status(errorText(e), true); }
+    meshRequest?.abort(); // a newer choice supersedes a mesh still downloading
+    const request = meshRequest = new AbortController();
+    try {
+      const mesh = await api.mesh(lod(), checked('shape') ?? 'sphere', capDeg(), request.signal);
+      if (!request.signal.aborted) viewer?.setMesh(mesh);
+    } catch (e: any) { if (e.name !== 'AbortError') status(errorText(e), true); }
   };
   $<HTMLSelectElement>('opt-lod').addEventListener('change', reloadMesh);
 
@@ -549,9 +564,20 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
   async function refresh(size = PREVIEW_SIZE) {
     if (!photo || !viewer) return;
     if (size === PREVIEW_SIZE && !restoring) scheduleCheckpoint();
+    const values = params();
+    const cost = values.relief > 0 || splitRough() ? 2 : 1; // the normal map is a second request
+    const wait = pacer.wait(cost);
+    if (wait > 0) {
+      // too soon: render the latest state once the pace allows (later changes reset this timer)
+      clearTimeout(timer);
+      timer = window.setTimeout(() => refresh(size), wait);
+      if (pacer.blocked()) throttled(null, 'rateLimited', pacer.blocked());
+      return;
+    }
+    pacer.take(cost);
     inflight?.abort();
     const request = inflight = new AbortController();
-    const rawFiles = isWrap() ? [photo] : uniquePhotos(), values = params();
+    const rawFiles = isWrap() ? [photo] : uniquePhotos();
     const needMesh = meshDirty;
     status(msg('rendering'));
     try {
@@ -569,9 +595,22 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
       await viewer.setNormalBlob(normal);
       normalHasSplit = !!normal && splitRough();
       syncViewerUniforms();
+      pacer.ok();
       status('');
     } catch (e: any) {
-      if (e.name !== 'AbortError') status(errorText(e), true);
+      if (e.name === 'AbortError') return;
+      if (isThrottled(e)) {
+        // wait the server's Retry-After (backing off further on repeated refusals), then try the
+        // latest state once; after a few refusals in a row, wait for the user's next change
+        const delay = pacer.refused(e.retryAfter);
+        if (delay != null && inflight === request) {
+          clearTimeout(timer);
+          timer = window.setTimeout(() => refresh(size), delay);
+          throttled(e, 'rateLimited', delay);
+          return;
+        }
+      }
+      status(errorText(e), true);
     }
   }
   const later = () => { clearTimeout(timer); timer = window.setTimeout(refresh, 250); };
@@ -813,7 +852,7 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
   document.querySelectorAll('input[name="layout"], input[name="shape"]').forEach((el) =>
     el.addEventListener('change', drawSeal));
 
-  function usePhoto(file: Blob, { render = true, applyAll = isAllSample() }: { render?: boolean; applyAll?: boolean } = {}): boolean {
+  function usePhoto(file: Blob, { render = true, applyAll = isAllSample(), name }: { render?: boolean; applyAll?: boolean; name?: string } = {}): boolean {
     if (file.size > maxBytes) {
       status(msg('tooBig', { size: (file.size / 1e6).toFixed(1), max: Math.round(maxBytes / (1 << 20)) }), true);
       return false;
@@ -830,8 +869,9 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
         return false;
       }
     }
-    if (file instanceof File && file.name) {
-      const base = sanitizeSlug(file.name.replace(/\.[^.]+$/, ''));
+    const fileName = name ?? (file instanceof File ? file.name : '');
+    if (fileName) {
+      const base = sanitizeSlug(fileName.replace(/\.[^.]+$/, ''));
       if (base) fileNames.set(file, base);
     }
     photo = file;
@@ -859,14 +899,27 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
     return true;
   }
 
-  $<HTMLInputElement>('photo').addEventListener('change', (e) => {
-    const f = (e.target as HTMLInputElement).files?.[0];
-    if (f && usePhoto(f)) {
+  // A photo the user picks, drops or pastes is checked and shrunk here, before any upload: not an
+  // image → refused; larger than the backend keeps (4096 px) or than the upload limit → re-encoded
+  // in the browser, so the server never decodes, and the network never carries, more than needed.
+  let preparing = 0;
+  async function takePhoto(file: File) {
+    const ticket = ++preparing;
+    const r = await preparePhoto(file, { maxBytes });
+    if (ticket !== preparing) return; // a newer photo arrived meanwhile
+    if (r.error) { status(M.errors[r.error] ?? r.error, true); return; }
+    if (usePhoto(r.blob!, { name: file.name })) {
       document.querySelectorAll('.tpl').forEach((o) => o.classList.remove('on'));
     }
+  }
+  $<HTMLInputElement>('photo').addEventListener('change', (e) => {
+    const f = (e.target as HTMLInputElement).files?.[0];
+    if (f) takePhoto(f);
   });
   async function templateBlob(src: string): Promise<Blob> {
-    return (await fetch(src)).blob();
+    const res = await fetch(src);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.blob();
   }
   document.querySelectorAll<HTMLButtonElement>('.tpl').forEach((b) =>
     b.addEventListener('click', async () => {
@@ -884,9 +937,7 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
     e.preventDefault();
     drop.classList.remove('over');
     const f = e.dataTransfer?.files?.[0];
-    if (f && usePhoto(f)) {
-      document.querySelectorAll('.tpl').forEach((o) => o.classList.remove('on'));
-    }
+    if (f) takePhoto(f);
   });
 
   // Paste image from clipboard (Ctrl+V), ignoring text inputs.
@@ -900,9 +951,7 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
         const file = item.getAsFile();
         if (file) {
           e.preventDefault();
-          if (usePhoto(file)) {
-            document.querySelectorAll('.tpl').forEach((o) => o.classList.remove('on'));
-          }
+          takePhoto(file);
           return;
         }
       }
@@ -1042,6 +1091,7 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
   $('forge').addEventListener('click', async () => {
     if (!photo) return;
     const button = $<HTMLButtonElement>('forge');
+    if (Date.now() < buildBlockedUntil) { throttled(null, 'rateLimitedBuild', buildBlockedUntil - Date.now()); return; }
     button.disabled = true;
     status(msg('forging'));
     try {
@@ -1051,7 +1101,7 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
         href: URL.createObjectURL(blob), download: `${slug}.vpk`,
       });
       a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      setTimeout(() => URL.revokeObjectURL(a.href), 30_000); // slow browsers start the download late
       status(msg('done'));
       // the cover for Mod Manager: a picture of the same preview the .vpk was forged from
       try {
@@ -1062,7 +1112,12 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
         $('cover').hidden = false;
       } catch { /* the .vpk is what matters; the cover is optional */ }
     } catch (e: any) {
-      status(errorText(e), true);
+      if (isThrottled(e)) {
+        // no automatic retry for builds: say how long to wait and keep the button idle until then
+        const delay = Math.max(1, e.retryAfter ?? 10) * 1000;
+        buildBlockedUntil = Date.now() + delay;
+        throttled(e, 'rateLimitedBuild', delay);
+      } else status(errorText(e), true);
     } finally {
       button.disabled = false;
     }
