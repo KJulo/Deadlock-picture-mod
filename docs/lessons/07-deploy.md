@@ -22,7 +22,7 @@
 ## Costos (presupuesto $0)
 Cloud Run tiene un nivel gratuito mensual generoso en CPU, memoria y requests. Cada build gasta ~4 vCPU-segundos, así que caben decenas de miles al mes. **La transferencia de salida** tiene un margen gratis más chico, y por eso agregamos gzip. Los límites exactos cambian, así que revísalos en la página de precios de Cloud Run antes de publicar.
 
-`deploy.sh` además pone un **techo duro**: `--max-instances 2`. Aunque alguien bombardee la API, nunca habrá más de 2 servidores encendidos.
+`deploy.sh` además pone un **techo duro**: `--max-instances 1`. Aunque alguien bombardee la API, nunca habrá más de 1 servidor encendido (que igual atiende 2 builds a la vez). Para cortar el gasto del todo, ver `make budget-guard` más abajo.
 
 Usamos `us-central1` porque es región "Tier 1", la más barata si alguna vez pasas el nivel gratuito. Desde Chile agrega ~150 ms, que no se notan en un build de 2 s. Si prefieres Santiago, usa `GCP_REGION=southamerica-west1`.
 
@@ -60,3 +60,25 @@ Para subir este archivo, tu token de `gh` necesita el permiso `workflow` (una so
 ```
 ! gh auth refresh -h github.com -s workflow
 ```
+
+## Tope de gasto: `make budget-guard`
+GCP no permite poner un límite de gasto: los presupuestos solo avisan. `backend/deploy/budget-guard.sh` usa el método oficial de Google para cortar el gasto:
+
+```
+presupuesto (US$5) ──Pub/Sub──> función billing-guard ──> desvincula la facturación del proyecto ──> Cloud Run se apaga
+```
+
+- La función solo actúa cuando el **gasto real** pasa el presupuesto. El costo que informa el presupuesto ya descuenta el nivel gratis y los créditos (trial, Google AI Pro), así que mientras haya créditos no se dispara.
+- Los datos de facturación llegan con algunas horas de atraso, así que el tope real queda en "unos pocos dólares" y no exactamente en US$5. Con `--max-instances 1`, una hora de ataque a máxima capacidad cuesta del orden de US$2–3.
+- La función corre con su propia cuenta de servicio, que solo tiene permiso para desvincular la facturación de este proyecto.
+- Al llegar al 50 %, 90 % y 100 % del presupuesto también te llega un correo.
+
+```
+! GCP_PROJECT=tu-id make budget-guard        # instala o actualiza (BUDGET_USD=10 para cambiar el monto)
+! GCP_PROJECT=tu-id make budget-guard-test   # mensaje falso "sobre presupuesto" marcado como prueba: solo deja un log
+```
+
+Si alguna vez se dispara, la API queda caída hasta que vuelvas a vincular la facturación:
+`gcloud billing projects link tu-id --billing-account <ID>` (el ID está en Facturación). Desactivar la facturación puede borrar recursos; las imágenes del registro se vuelven a generar con `make deploy`.
+
+**Durante el Free Trial** no hace falta: Google no cobra nada hasta que haces el upgrade manual. Instálalo antes de ese upgrade.
