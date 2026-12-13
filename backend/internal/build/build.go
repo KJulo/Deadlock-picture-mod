@@ -63,13 +63,9 @@ func ModPhotos(t *Templates, photoData [][]byte, p photo.Params) (*Result, error
 	if err := p.ValidatePhotos(len(photoData)); err != nil {
 		return nil, err
 	}
-	imgs := make([]*photo.RGB, len(photoData))
-	for i, data := range photoData {
-		var err error
-		imgs[i], err = photo.Load(data, p)
-		if err != nil {
-			return nil, err
-		}
+	imgs, err := photo.LoadAll(photoData, p)
+	if err != nil {
+		return nil, err
 	}
 	img := imgs[0]
 	if p.Variant == "cage" {
