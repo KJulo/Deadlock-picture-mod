@@ -272,6 +272,12 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
     </ol>
   </div>
   </div>
+  <div class="forge-bar" id="forge-bar" hidden>
+    <button type="button" class="forge forge-bar-button" id="forge-mobile" disabled>
+      <span class="spinner" aria-hidden="true"></span>
+      <span id="forge-mobile-label">{w.forgeButton}</span>
+    </button>
+  </div>
 </section>
 
 <script>
@@ -1113,6 +1119,33 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
   let forging = false;
   const forgeLabel = $('forge-label');
   const idleLabel = forgeLabel.textContent;
+  const forgeButton = $<HTMLButtonElement>('forge');
+  const mobileForge = $<HTMLButtonElement>('forge-mobile');
+  const forgeBar = $('forge-bar');
+  const syncMobileForge = () => {
+    mobileForge.disabled = forgeButton.disabled;
+    mobileForge.classList.toggle('busy', forgeButton.classList.contains('busy'));
+    mobileForge.setAttribute('aria-busy', forgeButton.getAttribute('aria-busy') || 'false');
+    $('forge-mobile-label').textContent = forgeLabel.textContent;
+  };
+  new MutationObserver(syncMobileForge).observe(forgeButton, {
+    attributes: true, attributeFilter: ['disabled', 'class', 'aria-busy'], childList: true, characterData: true, subtree: true,
+  });
+  syncMobileForge();
+  mobileForge.addEventListener('click', () => forgeButton.click());
+
+  let workshopVisible = false;
+  let forgeVisible = true;
+  const updateForgeBar = () => { forgeBar.hidden = !workshopVisible || forgeVisible; };
+  new IntersectionObserver(([entry]) => {
+    workshopVisible = entry.isIntersecting;
+    updateForgeBar();
+  }).observe($('taller'));
+  new IntersectionObserver(([entry]) => {
+    forgeVisible = entry.isIntersecting;
+    updateForgeBar();
+  }).observe(forgeButton);
+
   const setForging = (on: boolean) => {
     forging = on;
     const button = $<HTMLButtonElement>('forge');
@@ -1403,6 +1436,7 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
   }
   .forge:hover:not(:disabled) { background: var(--gold-bright); }
   .forge:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 var(--gold-dim); }
+  .forge-bar { display: none; }
   .forge:disabled { cursor: not-allowed; color: var(--muted); background: var(--ink-3); box-shadow: 0 4px 0 #0e0d0c; }
   /* forging: still gold (it is working, not unavailable), with a spinner before the label */
   .forge.busy:disabled { cursor: progress; color: var(--ink-1); background: var(--gold); box-shadow: 0 4px 0 var(--gold-dim); }
@@ -1434,6 +1468,14 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
   [hidden] { display: none !important; }
 
   @media (max-width: 900px) {
+    .workshop { padding-bottom: calc(110px + env(safe-area-inset-bottom)); }
+    .forge-bar {
+      display: block; position: fixed; inset: auto 0 0; z-index: 45;
+      padding: 10px var(--gutter) calc(14px + env(safe-area-inset-bottom));
+      background: rgba(17, 16, 15, 0.78); border-top: 1px solid var(--line);
+      -webkit-backdrop-filter: blur(12px) saturate(1.1); backdrop-filter: blur(12px) saturate(1.1);
+    }
+    .forge-bar-button { min-height: 48px; font-size: 1.35rem; }
     .ws-grid { grid-template-columns: 1fr; }
     .stage { position: static; }
     .arch { aspect-ratio: 1 / 1; max-height: 70vh; width: 100%; margin-inline: auto; }
