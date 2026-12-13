@@ -137,10 +137,8 @@ const es = {
     intro: 'Contenedores de almas con un modelo 3D completo en vez de la esfera. Se descargan listos, sin editar: instálalos igual que tu mod.',
     download: 'Descargar',
     items: {
-      panda: { name: 'Panda bebé', alt: 'Modelo 3D de un panda bebé sentado' },
       gatonejo: { name: 'Gatonejo', alt: 'Modelo 3D de un gatito gris con orejas caídas de conejo' },
       whiskers: { name: 'Gatonejo Holliday', alt: 'Modelo 3D de un gatito gris con orejas de conejo, sombrero, bufanda naranja y chaqueta de explorador' },
-      angryPanda: { name: 'Panda enojado', alt: 'Modelo 3D de un panda sentado con el ceño fruncido y la cara roja de rabia' },
       puddlehop: { name: 'Gatonejo Mina', alt: 'Modelo 3D de un gatito gris con orejas de conejo, impermeable azul y paraguas rojo' },
       professorMoonhop: { name: 'Gatonejo Calico', alt: 'Modelo 3D de un gatito negro con orejas de conejo, lentes redondos y levita morada sobre camisa blanca' },
       professorBunnytops: { name: 'Gatonejo Abrams', alt: 'Modelo 3D de un gatito con orejas de conejo, abrigo azul, camisa rosada, corbata morada y un libro' },
@@ -320,10 +318,8 @@ const en: Dict = {
     intro: 'Soul containers with a full 3D model instead of the sphere. Ready to download, no editing: install them like your own mod.',
     download: 'Download',
     items: {
-      panda: { name: 'Baby panda', alt: '3D model of a sitting baby panda' },
       gatonejo: { name: 'Gatonejo', alt: '3D model of a grey kitten with floppy bunny ears' },
       whiskers: { name: 'Gatonejo Holliday', alt: '3D model of a grey bunny-eared kitten in a hat, orange scarf and explorer jacket' },
-      angryPanda: { name: 'Angry panda', alt: '3D model of a sitting panda with a deep frown and a red, furious face' },
       puddlehop: { name: 'Gatonejo Mina', alt: '3D model of a grey bunny-eared kitten in a blue raincoat with a red umbrella' },
       professorMoonhop: { name: 'Gatonejo Calico', alt: '3D model of a black bunny-eared kitten with round glasses and a purple frock coat over a white shirt' },
       professorBunnytops: { name: 'Gatonejo Abrams', alt: '3D model of a bunny-eared kitten in a blue coat, pink shirt and purple tie, holding a book' },
