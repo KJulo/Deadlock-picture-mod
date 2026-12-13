@@ -3,6 +3,7 @@ package api
 import (
 	"bytes"
 	"compress/gzip"
+	"context"
 	"encoding/json"
 	"image/jpeg"
 	"image/png"
@@ -612,10 +613,12 @@ func TestClientIP(t *testing.T) {
 		{"xff spoofed prefix uses rightmost", []string{"198.51.100.99, 203.0.113.5"}, "127.0.0.1:9999", "203.0.113.5"},
 		{"xff single entry", []string{"203.0.113.5"}, "127.0.0.1:9999", "203.0.113.5"},
 		{"xff multiple header lines", []string{"198.51.100.99", "198.51.100.100, 203.0.113.6"}, "127.0.0.1:9999", "203.0.113.6"},
-		{"xff ipv6 rightmost", []string{"198.51.100.99, 2001:db8::1"}, "127.0.0.1:9999", "2001:db8::1"},
-		{"xff skips trailing garbage", []string{"203.0.113.5, not-an-ip"}, "198.51.100.7:4321", "203.0.113.5"},
+		{"xff ipv6 rightmost", []string{"198.51.100.99, 2001:db8::1"}, "127.0.0.1:9999", "2001:db8::/64"},
+		{"ipv6 same /64 shares a key", []string{"2001:db8:0:0:dead:beef:1:2"}, "127.0.0.1:9999", "2001:db8::/64"},
+		{"ipv4-mapped ipv6 unmapped", []string{"::ffff:203.0.113.5"}, "127.0.0.1:9999", "203.0.113.5"},
+		{"xff garbage at trusted hop falls back, never walks left", []string{"203.0.113.5, not-an-ip"}, "198.51.100.7:4321", "198.51.100.7"},
 		{"xff all garbage falls back", []string{"not-an-ip, also-bad"}, "198.51.100.7:4321", "198.51.100.7"},
-		{"remote ipv6 hostport", nil, "[::1]:4321", "::1"},
+		{"remote ipv6 hostport", nil, "[::1]:4321", "::/64"},
 		{"remote bare ip", nil, "198.51.100.8", "198.51.100.8"},
 	}
 	for _, c := range cases {
@@ -625,9 +628,129 @@ func TestClientIP(t *testing.T) {
 			for _, v := range c.xff {
 				req.Header.Add("X-Forwarded-For", v)
 			}
-			if got := clientIP(req); got != c.want {
+			if got := clientIP(req, 1); got != c.want {
 				t.Errorf("clientIP = %q, want %q", got, c.want)
 			}
 		})
+	}
+}
+
+func TestClientIPTrustedHops(t *testing.T) {
+	req := httptest.NewRequest(http.MethodPost, "/api/texture", nil)
+	req.RemoteAddr = "10.0.0.1:1234"
+	req.Header.Set("X-Forwarded-For", "6.6.6.6, 203.0.113.5, 35.191.0.1") // spoof, client, load balancer
+	for _, c := range []struct {
+		hops int
+		want string
+	}{{1, "35.191.0.1"}, {2, "203.0.113.5"}, {3, "6.6.6.6"}, {4, "10.0.0.1"}, {-1, "10.0.0.1"}} {
+		if got := clientIP(req, c.hops); got != c.want {
+			t.Errorf("hops=%d: got %q, want %q", c.hops, got, c.want)
+		}
+	}
+}
+
+func TestMeshRateLimitAndPrecomputedGzip(t *testing.T) {
+	h := newServer(t, nil, func(c *Config) { c.MeshRateLimitPerMin = 2 })
+	get := func(ip, path string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(http.MethodGet, path, nil)
+		r.Header.Set("X-Forwarded-For", ip)
+		r.Header.Set("Accept-Encoding", "gzip")
+		return do(h, r)
+	}
+	for i := 0; i < 2; i++ {
+		rec := get("203.0.113.1", "/api/mesh?shape=cube")
+		if rec.Code != http.StatusOK || rec.Header().Get("Content-Encoding") != "gzip" {
+			t.Fatalf("mesh #%d: %d %v", i, rec.Code, rec.Header())
+		}
+		zr, err := gzip.NewReader(rec.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var m struct{ Shape string }
+		if err := json.NewDecoder(zr).Decode(&m); err != nil || m.Shape != "cube" {
+			t.Fatalf("bad gzip mesh body: %v %q", err, m.Shape)
+		}
+	}
+	if rec := get("203.0.113.1", "/api/mesh?shape=medallions&cap_deg=40"); rec.Code != http.StatusTooManyRequests {
+		t.Fatalf("3rd mesh from same IP: got %d, want 429", rec.Code)
+	}
+	if rec := get("203.0.113.2", "/api/mesh"); rec.Code != http.StatusOK {
+		t.Fatalf("other IP: got %d", rec.Code)
+	}
+}
+
+func TestSecurityHeaders(t *testing.T) {
+	h := newServer(t, nil)
+	rec := do(h, httptest.NewRequest(http.MethodGet, "/healthz", nil))
+	for k, want := range map[string]string{
+		"X-Content-Type-Options":  "nosniff",
+		"X-Frame-Options":         "DENY",
+		"Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'; sandbox",
+	} {
+		if got := rec.Header().Get(k); got != want {
+			t.Errorf("%s = %q, want %q", k, got, want)
+		}
+	}
+}
+
+func TestCORSDoesNotReflectUnknownOrigin(t *testing.T) {
+	h := newServer(t, nil)
+	for _, origin := range []string{"https://evil.example", "http://localhost:4321.evil.example", "null"} {
+		r := httptest.NewRequest(http.MethodOptions, "/api/build", nil)
+		r.Header.Set("Origin", origin)
+		r.Header.Set("Access-Control-Request-Method", "POST")
+		rec := do(h, r)
+		if got := rec.Header().Get("Access-Control-Allow-Origin"); got != "" {
+			t.Errorf("origin %q reflected as %q", origin, got)
+		}
+	}
+}
+
+func TestTooManyMultipartParts(t *testing.T) {
+	h := newServer(t, fakeBuild(nil))
+	var body bytes.Buffer
+	mw := multipart.NewWriter(&body)
+	fw, _ := mw.CreateFormFile("photo", "cat.png")
+	fw.Write(testPhoto(t))
+	for i := 0; i < maxParts+5; i++ {
+		mw.WriteField("junk"+strconv.Itoa(i), "x")
+	}
+	mw.Close()
+	req := httptest.NewRequest(http.MethodPost, "/api/build", &body)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	rec := do(h, req)
+	if rec.Code != http.StatusBadRequest || errorCode(t, rec) != "bad_request" {
+		t.Fatalf("got %d %s", rec.Code, rec.Body.String())
+	}
+	// a second params part after the first
+	var body2 bytes.Buffer
+	mw2 := multipart.NewWriter(&body2)
+	fw2, _ := mw2.CreateFormFile("photo", "cat.png")
+	fw2.Write(testPhoto(t))
+	mw2.WriteField("params", "{}")
+	mw2.WriteField("params", "{}")
+	mw2.Close()
+	dup := httptest.NewRequest(http.MethodPost, "/api/build", &body2)
+	dup.Header.Set("Content-Type", mw2.FormDataContentType())
+	if rec := do(h, dup); rec.Code != http.StatusBadRequest || errorCode(t, rec) != "bad_params" {
+		t.Fatalf("duplicate params: got %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestAcquireSkipsCancelledClient(t *testing.T) {
+	s, err := New(Config{MaxConcurrent: 1, MaxUploadBytes: 1, QueueTimeout: time.Second}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	for i := 0; i < 50; i++ { // select would pick the free slot half of the time without the check
+		if release, err := s.acquire(ctx); err == nil {
+			release()
+			t.Fatal("acquire succeeded for a cancelled request")
+		}
+	}
+	if len(s.slots) != 0 {
+		t.Fatalf("slot leaked: %d busy", len(s.slots))
 	}
 }

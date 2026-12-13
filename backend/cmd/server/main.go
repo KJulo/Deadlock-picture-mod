@@ -9,6 +9,9 @@
 //	MAX_CONCURRENT_BUILDS  builds running at once (default 2)
 //	RATE_LIMIT_RPM         texture requests per minute per IP (default 60; 0 = disabled)
 //	BUILD_RATE_LIMIT_RPM   build requests per minute per IP (default 10; 0 = disabled)
+//	MESH_RATE_LIMIT_RPM    GET /api/mesh requests per minute per IP (default 240; 0 = disabled)
+//	TRUSTED_PROXY_HOPS     proxies appending to X-Forwarded-For (default 1 = Cloud Run's front end;
+//	                       2 = HTTPS load balancer in front of Cloud Run; 0 = ignore the header)
 package main
 
 import (
@@ -49,6 +52,26 @@ func envInt(log *slog.Logger, key string, fallback, minVal int) int {
 	return n
 }
 
+// trustedHops maps the env value (0 = ignore X-Forwarded-For) to api.Config's (negative = ignore).
+func trustedHops(n int) int {
+	if n == 0 {
+		return -1
+	}
+	return n
+}
+
+// origins splits ALLOWED_ORIGINS, trimming spaces and trailing slashes (a browser's Origin header has
+// neither, so "https://a.dev/ " would otherwise never match) and dropping empty entries.
+func origins(v string) []string {
+	var out []string
+	for _, o := range strings.Split(v, ",") {
+		if o = strings.TrimRight(strings.TrimSpace(o), "/"); o != "" {
+			out = append(out, o)
+		}
+	}
+	return out
+}
+
 func main() {
 	log := slog.New(slog.NewJSONHandler(os.Stdout, nil)) // JSON lines: Cloud Logging parses them
 	slog.SetDefault(log)
@@ -65,8 +88,10 @@ func main() {
 		QueueTimeout:         20 * time.Second,
 		RateLimitPerMin:      envInt(log, "RATE_LIMIT_RPM", 60, 0),
 		BuildRateLimitPerMin: envInt(log, "BUILD_RATE_LIMIT_RPM", 10, 0),
+		MeshRateLimitPerMin:  envInt(log, "MESH_RATE_LIMIT_RPM", 240, 0),
+		TrustedProxyHops:     trustedHops(envInt(log, "TRUSTED_PROXY_HOPS", 1, 0)),
 		MultiBuild:           func(data [][]byte, p photo.Params) (*build.Result, error) { return build.ModPhotos(tpl, data, p) },
-		AllowedOrigins:       strings.Split(env("ALLOWED_ORIGINS", "http://localhost:4321"), ","),
+		AllowedOrigins:       origins(env("ALLOWED_ORIGINS", "http://localhost:4321")),
 		Logger:               log,
 	}
 	srv, err := api.New(cfg, func(data []byte, p photo.Params) (*build.Result, error) {
@@ -84,6 +109,7 @@ func main() {
 		ReadTimeout:       60 * time.Second,  // slow mobile uploads
 		WriteTimeout:      90 * time.Second,  // queue wait + build + 14 MB download
 		IdleTimeout:       120 * time.Second, // keep-alive
+		MaxHeaderBytes:    64 << 10,          // default is 1 MB per request
 	}
 
 	// Cloud Run sends SIGTERM before stopping an instance: finish in-flight requests, then exit.
@@ -99,7 +125,8 @@ func main() {
 
 	log.Info("listening", "addr", httpServer.Addr, "origins", cfg.AllowedOrigins,
 		"max_upload_mb", cfg.MaxUploadBytes>>20, "max_concurrent", cfg.MaxConcurrent,
-		"rate_limit_rpm", cfg.RateLimitPerMin, "build_rate_limit_rpm", cfg.BuildRateLimitPerMin)
+		"rate_limit_rpm", cfg.RateLimitPerMin, "build_rate_limit_rpm", cfg.BuildRateLimitPerMin,
+		"mesh_rate_limit_rpm", cfg.MeshRateLimitPerMin, "trusted_proxy_hops", cfg.TrustedProxyHops)
 	if err := httpServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		log.Error("server error", "err", err)
 		os.Exit(1)
