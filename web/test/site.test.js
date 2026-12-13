@@ -48,3 +48,20 @@ for (const [lang, path] of Object.entries(pages)) {
     assert.ok(messages.errors.rate_limited, 'messages.errors.rate_limited is missing');
   });
 }
+
+// Crawlers were pulling every 14 MB gallery .vpk right after launch: robots.txt keeps the
+// well-behaved ones away from them, and nofollow on each link says the same in the page.
+test('robots.txt blocks the gallery .vpk files and nothing else', () => {
+  const robots = read('dist/robots.txt');
+  assert.match(robots, /^User-agent: \*$/m);
+  const rules = robots.split('\n').filter((l) => /^(Dis)?allow:/i.test(l));
+  assert.deepEqual(rules, ['Disallow: /mods/*.vpk$']);
+});
+
+for (const [lang, path] of Object.entries(pages)) {
+  test(`${lang}: every .vpk download link is nofollow`, () => {
+    const links = [...read(path).matchAll(/<a\b[^>]*href="\/mods\/[^"]+\.vpk"[^>]*>/g)].map((m) => m[0]);
+    assert.ok(links.length > 0, 'no gallery .vpk links found');
+    assert.deepEqual(links.filter((a) => !/\brel="nofollow"/.test(a)), []);
+  });
+}

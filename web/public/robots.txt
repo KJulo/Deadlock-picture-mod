@@ -1,0 +1,4 @@
+# The gallery's .vpk files are 14 MB each: crawlers that follow every download link pull
+# hundreds of MB per visit and add nothing to search. Pages and thumbnails stay crawlable.
+User-agent: *
+Disallow: /mods/*.vpk$
