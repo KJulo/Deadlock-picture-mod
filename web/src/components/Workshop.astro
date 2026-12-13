@@ -278,6 +278,7 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
   import { FINISHES, matchFinish } from '../lib/finishes.js';
   import { createPacer, isThrottled } from '../lib/preview/traffic.js';
   import { preparePhoto } from '../lib/preview/photo.js';
+  import { FALLBACK_LIMITS, limitsFromDefaults, pacerOptions } from '../lib/preview/limits.js';
 
   // Localized strings, rendered into the section by the server (see `messages` above).
   const M: { workshop: Record<string, string>; status: Record<string, string>; errors: Record<string, string> } =
@@ -341,7 +342,9 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
 
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let viewer: any = null; // the 3D viewer (three.js is loaded lazily, after the page shows)
-  let maxBytes = 15 << 20;
+  // The backend's limits; GET /api/defaults replaces these fallbacks when it reports them.
+  let limits = { ...FALLBACK_LIMITS };
+  let maxBytes = limits.maxUploadBytes;
   let photo: Blob | null = null;
   let sampleBlob: Blob | null = null;
   const fileNames = new WeakMap<Blob, string>();
@@ -414,8 +417,10 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
   let timer = 0;
   // Previews are paced to the backend's per-IP rate limit (60 texture requests a minute by
   // default; /api/defaults may say otherwise) and wait out a 429's Retry-After (traffic.js).
-  let pacer = createPacer({ rate: 1, burst: 8, minGapMs: 250 });
-  let buildBlockedUntil = 0;
+  let pacer = createPacer(pacerOptions(limits.textureRpm));
+  let meshPacer = createPacer(pacerOptions(limits.meshRpm, { maxBurst: 16, minGapMs: 100 }));
+  // builds are rare and slow: no burst of our own beyond what the server allows, and no gap
+  let buildPacer = createPacer(pacerOptions(limits.buildRpm, { maxBurst: 3, minGapMs: 0 }));
   const throttled = (e: any, key: 'rateLimited' | 'rateLimitedBuild', delayMs: number) =>
     status(msg(key, { s: Math.ceil(delayMs / 1000) }), true);
 
@@ -449,8 +454,11 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
       const [{ createViewer }, mesh, defaults] = await Promise.all([
         import('../lib/preview/viewer.js'), api.mesh(3), api.defaults(),
       ]);
-      if (defaults.max_upload_bytes > 0) maxBytes = defaults.max_upload_bytes;
-      if (defaults.rate_limit_rpm > 0) pacer = createPacer({ rate: defaults.rate_limit_rpm / 60, burst: 8, minGapMs: 250 });
+      limits = limitsFromDefaults(defaults);
+      maxBytes = limits.maxUploadBytes;
+      pacer = createPacer(pacerOptions(limits.textureRpm));
+      meshPacer = createPacer(pacerOptions(limits.meshRpm, { maxBurst: 16, minGapMs: 100 }));
+      buildPacer = createPacer(pacerOptions(limits.buildRpm, { maxBurst: 3, minGapMs: 0 }));
       $('max-mb').textContent = String(Math.round(maxBytes / (1 << 20)));
       viewer = createViewer($<HTMLCanvasElement>('view'), { mesh, background: 0x15130f, onSelect: (i: number) => selectSeal(i), onMove: (dir: number[], done: boolean) => { seals[selected].dir = dir; renderSeals(); clearTimeout(timer); if (done) refresh(); else { timer = window.setTimeout(() => refresh(512), 100); } } });
       if (reducedMotion) { viewer.set({ spin: false }); $<HTMLInputElement>('opt-spin').checked = false; }
@@ -503,13 +511,23 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
   // medallions are the seals plus their ring, capped at 45° so neighbours never overlap
   const capDeg = () => Math.min(45, +$<HTMLInputElement>('sticker_deg').value + +$<HTMLInputElement>('ring_deg').value);
   let meshRequest: AbortController | null = null;
+  let meshTimer = 0;
   const reloadMesh = async () => {
+    clearTimeout(meshTimer);
+    const wait = meshPacer.wait();
+    if (wait > 0) { meshTimer = window.setTimeout(reloadMesh, wait); return; } // latest choice, once allowed
+    meshPacer.take();
     meshRequest?.abort(); // a newer choice supersedes a mesh still downloading
     const request = meshRequest = new AbortController();
     try {
       const mesh = await api.mesh(lod(), checked('shape') ?? 'sphere', capDeg(), request.signal);
-      if (!request.signal.aborted) viewer?.setMesh(mesh);
-    } catch (e: any) { if (e.name !== 'AbortError') status(errorText(e), true); }
+      if (!request.signal.aborted) { viewer?.setMesh(mesh); meshPacer.ok(); }
+    } catch (e: any) {
+      if (e.name === 'AbortError') return;
+      const delay = isThrottled(e) ? meshPacer.refused(e.retryAfter) : null;
+      if (delay != null) { meshTimer = window.setTimeout(reloadMesh, delay); return; }
+      status(errorText(e), true);
+    }
   };
   $<HTMLSelectElement>('opt-lod').addEventListener('change', reloadMesh);
 
@@ -575,6 +593,7 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
       return;
     }
     pacer.take(cost);
+    if (meshDirty) meshPacer.take(); // the mesh comes with this render
     inflight?.abort();
     const request = inflight = new AbortController();
     const rawFiles = isWrap() ? [photo] : uniquePhotos();
@@ -859,8 +878,8 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
     }
     if (!isWrap() && !applyAll && seals.length) {
       const nextUnique = new Set(seals.map((s, i) => (i === selected ? file : s.file)));
-      if (nextUnique.size > 6) {
-        status(msg('tooManyPhotos'), true);
+      if (nextUnique.size > limits.maxPhotos) {
+        status(msg('tooManyPhotos', { max: limits.maxPhotos }), true);
         return false;
       }
       const totalBytes = [...nextUnique].reduce((sum, b) => sum + b.size, 0);
@@ -905,7 +924,7 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
   let preparing = 0;
   async function takePhoto(file: File) {
     const ticket = ++preparing;
-    const r = await preparePhoto(file, { maxBytes });
+    const r = await preparePhoto(file, { maxBytes, maxSide: limits.maxPhotoSide, maxPixels: limits.maxPhotoPixels });
     if (ticket !== preparing) return; // a newer photo arrived meanwhile
     if (r.error) { status(M.errors[r.error] ?? r.error, true); return; }
     if (usePhoto(r.blob!, { name: file.name })) {
@@ -1091,7 +1110,9 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
   $('forge').addEventListener('click', async () => {
     if (!photo) return;
     const button = $<HTMLButtonElement>('forge');
-    if (Date.now() < buildBlockedUntil) { throttled(null, 'rateLimitedBuild', buildBlockedUntil - Date.now()); return; }
+    const wait = buildPacer.wait();
+    if (wait > 0) { throttled(null, 'rateLimitedBuild', wait); return; } // said locally, no request sent
+    buildPacer.take();
     button.disabled = true;
     status(msg('forging'));
     try {
@@ -1114,9 +1135,8 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
     } catch (e: any) {
       if (isThrottled(e)) {
         // no automatic retry for builds: say how long to wait and keep the button idle until then
-        const delay = Math.max(1, e.retryAfter ?? 10) * 1000;
-        buildBlockedUntil = Date.now() + delay;
-        throttled(e, 'rateLimitedBuild', delay);
+        buildPacer.refused(Math.max(1, e.retryAfter ?? 10));
+        throttled(e, 'rateLimitedBuild', buildPacer.blocked());
       } else status(errorText(e), true);
     } finally {
       button.disabled = false;

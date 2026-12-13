@@ -21,7 +21,9 @@ export function parseRetryAfter(value, now = Date.now(), maxSeconds = 300) {
 // A token bucket mirroring the backend's: `rate` requests a second on average, `burst` at once,
 // plus a minimum gap between two starts and a hard stop until a Retry-After has passed.
 // wait(cost) says how many ms to hold off; take(cost) spends the tokens when the request starts.
+// rate 0 (or less) means no rate limit: only the minimum gap and a Retry-After block apply.
 export function createPacer({ rate = 1, burst = 8, minGapMs = 250, now = () => Date.now() } = {}) {
+  const unlimited = !(rate > 0);
   let tokens = burst;
   let last = now();
   let lastStart = -Infinity;
@@ -29,6 +31,7 @@ export function createPacer({ rate = 1, burst = 8, minGapMs = 250, now = () => D
   let failures = 0;
   const refill = () => {
     const t = now();
+    if (unlimited) return t;
     tokens = Math.min(burst, tokens + ((t - last) / 1000) * rate);
     last = t;
     return t;
@@ -36,12 +39,12 @@ export function createPacer({ rate = 1, burst = 8, minGapMs = 250, now = () => D
   return {
     wait(cost = 1) {
       const t = refill();
-      const need = Math.min(cost, burst) - tokens;
+      const need = unlimited ? 0 : Math.min(cost, burst) - tokens;
       return Math.max(0, blockedUntil - t, lastStart + minGapMs - t, need > 0 ? Math.ceil((need / rate) * 1000) : 0);
     },
     take(cost = 1) {
       lastStart = refill();
-      tokens -= Math.min(cost, burst);
+      if (!unlimited) tokens -= Math.min(cost, burst);
     },
     blocked() { return Math.max(0, blockedUntil - now()); },
     // The server said no (429 rate_limited or 503 busy). Back off for Retry-After, doubling with
