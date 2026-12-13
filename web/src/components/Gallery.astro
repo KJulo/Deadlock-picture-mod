@@ -20,6 +20,13 @@ const mods = [
   { ...m.items.emberAdventurer, file: 'catmod_ember_adventurer.vpk', thumb: 'ember_adventurer.jpg', mb: 14 },
   { ...m.items.clockworkHopper, file: 'catmod_clockwork_hopper.vpk', thumb: 'clockwork_hopper.jpg', mb: 14 },
   { ...m.items.clockworkWarrior, file: 'catmod_clockwork_warrior.vpk', thumb: 'clockwork_warrior.jpg', mb: 14 },
+  { ...m.items.bunnycatAdventurer, file: 'catmod_bunnycat_adventurer.vpk', thumb: 'bunnycat_adventurer.jpg', mb: 14 },
+  { ...m.items.luna, file: 'catmod_luna.vpk', thumb: 'luna.jpg', mb: 14 },
+  { ...m.items.professorFlopsy, file: 'catmod_professor_flopsy.vpk', thumb: 'professor_flopsy.jpg', mb: 14 },
+  { ...m.items.purrknight, file: 'catmod_purrknight.vpk', thumb: 'purrknight.jpg', mb: 14 },
+  { ...m.items.shadowHare, file: 'catmod_shadow_hare.vpk', thumb: 'shadow_hare.jpg', mb: 14 },
+  { ...m.items.sirHopsworth, file: 'catmod_sir_hopsworth.vpk', thumb: 'sir_hopsworth.jpg', mb: 14 },
+  { ...m.items.woodlandScout, file: 'catmod_woodland_scout.vpk', thumb: 'woodland_scout.jpg', mb: 14 },
 ];
 ---
 <section id="modelos" class="models wrap" aria-labelledby="modelos-title">
@@ -28,7 +35,7 @@ const mods = [
   <ul class="grid">
     {mods.map((mod) => (
       <li class="model">
-        <img src={`/mods/${mod.thumb}`} alt={mod.alt} width="640" height="640" loading="lazy" />
+        <img src={`/mods/${mod.thumb}`} alt={mod.alt} width="1280" height="1280" loading="lazy" />
         <div class="body">
           <h3>{mod.name}</h3>
           <a class="dl caps" href={`/mods/${mod.file}`} download={mod.file}>
