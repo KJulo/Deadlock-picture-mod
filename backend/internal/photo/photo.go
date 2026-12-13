@@ -34,6 +34,8 @@ func parallelRows(rows int, fn func(y0, y1 int)) {
 		return
 	}
 	var wg sync.WaitGroup
+	var once sync.Once
+	var crash any
 	for s := 0; s < strips; s++ {
 		y0, y1 := s*rows/strips, (s+1)*rows/strips
 		if y0 == y1 {
@@ -42,10 +44,20 @@ func parallelRows(rows int, fn func(y0, y1 int)) {
 		wg.Add(1)
 		go func(y0, y1 int) {
 			defer wg.Done()
+			// a panic on a goroutine of our own would kill the whole server (net/http only
+			// recovers the handler's goroutine), so it is handed back to the caller
+			defer func() {
+				if r := recover(); r != nil {
+					once.Do(func() { crash = r })
+				}
+			}()
 			fn(y0, y1)
 		}(y0, y1)
 	}
 	wg.Wait()
+	if crash != nil {
+		panic(fmt.Sprintf("photo: parallel worker: %v", crash))
+	}
 }
 
 // TexSize is the size of the game's colour texture.
@@ -136,7 +148,8 @@ func (p Params) Validate() error {
 			return fmt.Errorf("%w: invalid seal", ErrBadParams)
 		}
 		length := math.Hypot(math.Hypot(s.Dir[0], s.Dir[1]), s.Dir[2])
-		if length < 1e-9 || math.IsNaN(length) || math.IsInf(length, 0) {
+		// beyond 1e6 the squared length used to normalize overflows and the seal collapses
+		if math.Abs(s.Dir[0]) > 1e6 || math.Abs(s.Dir[1]) > 1e6 || math.Abs(s.Dir[2]) > 1e6 || length < 1e-9 || math.IsNaN(length) || math.IsInf(length, 0) {
 			return fmt.Errorf("%w: invalid seal direction", ErrBadParams)
 		}
 		if p.Shape == mesh.MedallionsShape {
@@ -252,8 +265,14 @@ func discCoords(d vec, s sticker, maxAngle float64, projection string) (sx, sy, 
 
 // sampleBilinear reads the photo at fractional pixel coordinates (clamped to the edges).
 func sampleBilinear(m *RGB, x, y float64) [3]float64 {
-	x = math.Max(0, math.Min(float64(m.W)-1.001, x))
-	y = math.Max(0, math.Min(float64(m.H)-1.001, y))
+	x = math.Min(float64(m.W)-1.001, x)
+	y = math.Min(float64(m.H)-1.001, y)
+	if !(x >= 0) { // also NaN: int(NaN) would index far outside the photo
+		x = 0
+	}
+	if !(y >= 0) {
+		y = 0
+	}
 	x0, y0 := int(x), int(y)
 	fx, fy := x-float64(x0), y-float64(y0)
 	x1, y1 := min(x0+1, m.W-1), min(y0+1, m.H-1)
