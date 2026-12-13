@@ -1122,21 +1122,31 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
   const forgeButton = $<HTMLButtonElement>('forge');
   const mobileForge = $<HTMLButtonElement>('forge-mobile');
   const forgeBar = $('forge-bar');
+  let workshopVisible = false;
+  let forgeVisible = true;
+  const updateForgeBar = () => {
+    forgeBar.hidden = !workshopVisible || forgeVisible ||
+      (forgeButton.disabled && !forgeButton.classList.contains('busy'));
+  };
   const syncMobileForge = () => {
     mobileForge.disabled = forgeButton.disabled;
     mobileForge.classList.toggle('busy', forgeButton.classList.contains('busy'));
     mobileForge.setAttribute('aria-busy', forgeButton.getAttribute('aria-busy') || 'false');
     $('forge-mobile-label').textContent = forgeLabel.textContent;
+    updateForgeBar();
   };
   new MutationObserver(syncMobileForge).observe(forgeButton, {
     attributes: true, attributeFilter: ['disabled', 'class', 'aria-busy'], childList: true, characterData: true, subtree: true,
   });
   syncMobileForge();
-  mobileForge.addEventListener('click', () => forgeButton.click());
+  mobileForge.addEventListener('click', () => {
+    forgeButton.closest('.act')!.scrollIntoView({
+      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+      block: 'start',
+    });
+    forgeButton.click();
+  });
 
-  let workshopVisible = false;
-  let forgeVisible = true;
-  const updateForgeBar = () => { forgeBar.hidden = !workshopVisible || forgeVisible; };
   new IntersectionObserver(([entry]) => {
     workshopVisible = entry.isIntersecting;
     updateForgeBar();
