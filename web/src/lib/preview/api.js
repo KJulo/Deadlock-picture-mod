@@ -1,4 +1,6 @@
 // Calls to the Go backend (see backend/internal/api).
+import { parseRetryAfter } from './traffic.js';
+
 export function createApi(base) {
   const url = (p) => base.replace(/\/$/, '') + p;
 
@@ -14,6 +16,7 @@ export function createApi(base) {
     const err = new Error(message);
     err.status = res.status;
     err.code = code; // stable error code; the UI translates it (src/i18n/ui.ts → errors)
+    err.retryAfter = parseRetryAfter(res.headers.get('Retry-After')); // seconds, on 429 and 503
     throw err;
   }
 
@@ -48,7 +51,7 @@ export function createApi(base) {
         signal,
       }))).blob();
     },
-    build: async (photo, params) =>
-      (await check(await fetch(url('/api/build'), { method: 'POST', body: form(photo, params) }))).blob(),
+    build: async (photo, params, signal) =>
+      (await check(await fetch(url('/api/build'), { method: 'POST', body: form(photo, params), signal }))).blob(),
   };
 }

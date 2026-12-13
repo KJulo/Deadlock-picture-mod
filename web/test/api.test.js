@@ -81,3 +81,17 @@ test('an error without a JSON body falls back to the HTTP status', async () => {
   await assert.rejects(createApi('http://api.test').defaults(),
     (e) => e.message === 'HTTP 502' && e.code === undefined && e.status === 502);
 });
+
+test('a 429 carries the Retry-After seconds for the UI to wait out', async () => {
+  reply = () => Response.json({ error: { code: 'rate_limited', message: 'too many requests' } },
+    { status: 429, headers: { 'Retry-After': '12' } });
+  await assert.rejects(createApi('http://api.test').texture(new Blob(['a']), {}, 512),
+    (e) => e.status === 429 && e.code === 'rate_limited' && e.retryAfter === 12);
+});
+
+test('build can be aborted', async () => {
+  const ac = new AbortController();
+  reply = () => new Response(new Blob(['vpk']));
+  await createApi('http://api.test').build(new Blob(['a']), {}, ac.signal);
+  assert.equal(calls[0].init.signal, ac.signal);
+});
