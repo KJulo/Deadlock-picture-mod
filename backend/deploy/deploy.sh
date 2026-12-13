@@ -83,4 +83,6 @@ gcloud run deploy "$SERVICE" --project "$GCP_PROJECT" --region "$REGION" --image
 
 URL="$(gcloud run services describe "$SERVICE" --project "$GCP_PROJECT" --region "$REGION" --format 'value(status.url)')"
 echo "==> $URL"
-curl -fsS "$URL/healthz" && echo
+# Not /healthz: Cloud Run's front end reserves some paths ending in "z" and answers them with its
+# own 404, so the request never reaches the app. /api/defaults is a cheap, unthrottled GET.
+curl -fsS -o /dev/null -w "smoke test: /api/defaults %{http_code}\n" "$URL/api/defaults"
