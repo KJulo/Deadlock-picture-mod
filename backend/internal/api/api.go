@@ -500,13 +500,11 @@ func (s *Server) texture(w http.ResponseWriter, r *http.Request) {
 	}
 	defer release()
 
-	imgs := make([]*photo.RGB, len(data))
-	for i, d := range data {
-		imgs[i], err = photo.Load(d, p)
-		if err != nil {
-			writeError(w, s.classify(r, err))
-			return
-		}
+	// LoadAll applies the same per-request pixel budget as /api/build, so the preview matches the build.
+	imgs, err := photo.LoadAll(data, p)
+	if err != nil {
+		writeError(w, s.classify(r, err))
+		return
 	}
 	tex, err := photo.TexturePhotos(imgs, p, size)
 	if err != nil {
