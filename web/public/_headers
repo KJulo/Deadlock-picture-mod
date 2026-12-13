@@ -1,0 +1,13 @@
+# Response headers for Cloudflare Pages / Netlify (GitHub Pages ignores this file).
+# The Content-Security-Policy itself is a <meta> tag that Astro writes into every page
+# (astro.config.mjs, csp.mjs); these are the protections a <meta> tag cannot give.
+/*
+  Content-Security-Policy: frame-ancestors 'none'
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
+  Cross-Origin-Opener-Policy: same-origin
+
+/mods/*
+  Content-Disposition: attachment

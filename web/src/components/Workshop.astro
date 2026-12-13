@@ -174,7 +174,7 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
           {backgrounds.map(([name, hex], i) => (
             <label class="swatch" title={name}>
               <input type="radio" name="bg" value={hex} checked={i === 0} />
-              <span style={`--c:${hex}`}></span><span class="visually-hidden">{name}</span>
+              <span class="chip" data-c={hex}></span><span class="visually-hidden">{name}</span>
             </label>
           ))}
           <label class="swatch custom" title={w.otherColor}>
@@ -187,7 +187,7 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
           {rings.map(([name, hex], i) => (
             <label class="swatch" title={name}>
               <input type="radio" name="ring" value={hex} checked={i === 0} />
-              <span style={`--c:${hex}`}></span><span class="visually-hidden">{name}</span>
+              <span class="chip" data-c={hex}></span><span class="visually-hidden">{name}</span>
             </label>
           ))}
           <label class="swatch custom" title={w.otherColor}>
@@ -284,6 +284,10 @@ const messages = { workshop: { sealName: w.sealName, deleteSeal: w.deleteSeal },
     M.status[key].replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m));
   // Backend errors carry a stable code; show our translation when we have one.
   const errorText = (e: any) => (e.code && M.errors[e.code]) || e.message;
+
+  // Swatch colours come from data-c rather than inline style attributes, which the CSP blocks
+  // (setting a property through the CSSOM is allowed).
+  document.querySelectorAll<HTMLElement>('#taller [data-c]').forEach((el) => el.style.setProperty('--c', el.dataset.c!));
 
   const api = createApi(import.meta.env.PUBLIC_API_BASE || 'http://localhost:8080');
   const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
