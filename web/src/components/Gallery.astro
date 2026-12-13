@@ -5,8 +5,28 @@ const t = useDict(Astro.currentLocale);
 const m = t.models;
 // file in public/mods/, thumbnail in public/mods/, size shown on the button
 const mods = [
-  { ...m.items.panda, file: 'catmod_panda.vpk', thumb: 'panda.jpg', mb: 14 },
   { ...m.items.gatonejo, file: 'catmod_gatonejo.vpk', thumb: 'gatonejo.jpg', mb: 14 },
+  { ...m.items.whiskers, file: 'catmod_whiskers.vpk', thumb: 'whiskers.jpg', mb: 14 },
+  { ...m.items.puddlehop, file: 'catmod_puddlehop.vpk', thumb: 'puddlehop.jpg', mb: 14 },
+  { ...m.items.professorMoonhop, file: 'catmod_professor_moonhop.vpk', thumb: 'professor_moonhop.jpg', mb: 14 },
+  { ...m.items.professorBunnytops, file: 'catmod_professor_bunnytops.vpk', thumb: 'professor_bunnytops.jpg', mb: 14 },
+  { ...m.items.bunnyBowmaster, file: 'catmod_bunny_bowmaster.vpk', thumb: 'bunny_bowmaster.jpg', mb: 14 },
+  { ...m.items.bunnyWizard, file: 'catmod_bunny_wizard.vpk', thumb: 'bunny_wizard.jpg', mb: 14 },
+  { ...m.items.mysticMoonbun, file: 'catmod_mystic_moonbun.vpk', thumb: 'mystic_moonbun.jpg', mb: 14 },
+  { ...m.items.captainCottontail, file: 'catmod_captain_cottontail.vpk', thumb: 'captain_cottontail.jpg', mb: 14 },
+  { ...m.items.captainOffDuty, file: 'catmod_captain_cottontail_b.vpk', thumb: 'captain_cottontail_b.jpg', mb: 14 },
+  { ...m.items.emberAdventurer, file: 'catmod_ember_adventurer.vpk', thumb: 'ember_adventurer.jpg', mb: 14 },
+  { ...m.items.clockworkHopper, file: 'catmod_clockwork_hopper.vpk', thumb: 'clockwork_hopper.jpg', mb: 14 },
+  { ...m.items.clockworkWarrior, file: 'catmod_clockwork_warrior.vpk', thumb: 'clockwork_warrior.jpg', mb: 14 },
+  { ...m.items.bunnycatAdventurer, file: 'catmod_bunnycat_adventurer.vpk', thumb: 'bunnycat_adventurer.jpg', mb: 14 },
+  { ...m.items.luna, file: 'catmod_luna.vpk', thumb: 'luna.jpg', mb: 14 },
+  { ...m.items.professorFlopsy, file: 'catmod_professor_flopsy.vpk', thumb: 'professor_flopsy.jpg', mb: 14 },
+  { ...m.items.purrknight, file: 'catmod_purrknight.vpk', thumb: 'purrknight.jpg', mb: 14 },
+  { ...m.items.shadowHare, file: 'catmod_shadow_hare.vpk', thumb: 'shadow_hare.jpg', mb: 14 },
+  { ...m.items.sirHopsworth, file: 'catmod_sir_hopsworth.vpk', thumb: 'sir_hopsworth.jpg', mb: 14 },
+  { ...m.items.woodlandScout, file: 'catmod_woodland_scout.vpk', thumb: 'woodland_scout.jpg', mb: 14 },
+  { ...m.items.punkBunny, file: 'catmod_punk_bunny.vpk', thumb: 'punk_bunny.jpg', mb: 14 },
+  { ...m.items.crimsonHopblade, file: 'catmod_crimson_hopblade.vpk', thumb: 'crimson_hopblade.jpg', mb: 14 },
 ];
 ---
 <section id="modelos" class="models wrap" aria-labelledby="modelos-title">
@@ -15,7 +35,7 @@ const mods = [
   <ul class="grid">
     {mods.map((mod) => (
       <li class="model">
-        <img src={`/mods/${mod.thumb}`} alt={mod.alt} width="640" height="640" loading="lazy" />
+        <img src={`/mods/${mod.thumb}`} alt={mod.alt} width="1280" height="1280" loading="lazy" />
         <div class="body">
           <h3>{mod.name}</h3>
           <a class="dl caps" href={`/mods/${mod.file}`} download={mod.file}>
@@ -30,7 +50,7 @@ const mods = [
 <style>
   .models { padding-block: clamp(40px, 6vw, 72px) 24px; max-width: 860px; }
   .intro { margin: 0 0 20px; color: var(--cream-2); max-width: 68ch; }
-  .grid { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+  .grid { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr)); }
   .model { background: var(--ink-2); border: 1px solid var(--line); display: flex; flex-direction: column; }
   .model img { width: 100%; height: auto; aspect-ratio: 1; display: block; border-bottom: 1px solid var(--line); }
   .body { padding: 16px 18px 18px; display: grid; gap: 8px; flex: 1; align-content: start; }
