@@ -28,7 +28,10 @@ const ogImageUrl = Astro.site ? new URL('/og-card.jpg', Astro.site).href : '/og-
     <title>{title}</title>
     <meta name="description" content={t.meta.description} />
     <meta name="theme-color" content={SITE.themeColor} />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    {[16, 32, 48, 192].map((s) => (
+      <link rel="icon" type="image/png" sizes={`${s}x${s}`} href={`/favicon-${s}.png`} />
+    ))}
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     {canonicalUrl && <link rel="canonical" href={canonicalUrl} />}
     {Astro.site && (
       [...(Object.keys(languages) as Lang[]), 'x-default'].map((l) => (
