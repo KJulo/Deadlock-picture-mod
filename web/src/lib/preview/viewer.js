@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createSoulMaterial, createOutlineMaterial } from './soulMaterial.js';
 import { createGlow, createEmbers } from './effects.js';
+import { createGovernor } from './governor.js';
 
 // Source is Z-up (x forward, y left); three.js is Y-up: (x, y, z) -> (x, z, -y).
 export function geometryFromMesh(m) {
@@ -48,8 +49,10 @@ function placeholderTexture() {
 }
 
 export function createViewer(canvas, { mesh, background = 0x14181c, onSelect, onMove } = {}) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  const fullRatio = Math.min(devicePixelRatio, 2);
+  renderer.setPixelRatio(fullRatio);
+  const governor = createGovernor(fullRatio); // lowers the pixel ratio on GPUs that cannot keep up
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.0;
 
@@ -215,6 +218,8 @@ export function createViewer(canvas, { mesh, background = 0x14181c, onSelect, on
   const timer = new THREE.Timer();
   let time = 0;
   function frame(timestamp) {
+    const ratio = governor.frame(timestamp);
+    if (ratio !== null) renderer.setPixelRatio(ratio);
     resize();
     timer.update(timestamp);
     const dt = Math.max(0, Math.min(timer.getDelta(), 0.1));
@@ -232,6 +237,7 @@ export function createViewer(canvas, { mesh, background = 0x14181c, onSelect, on
     if (disposed || running) return;
     running = true;
     timer.reset();
+    governor.reset();
     renderer.setAnimationLoop(frame);
   }
   function stopLoop() {
@@ -255,6 +261,8 @@ export function createViewer(canvas, { mesh, background = 0x14181c, onSelect, on
   // A square PNG of the current view (centre crop, without the selection marker), used as the
   // mod's cover picture in Deadlock Mod Manager.
   function cover(size = 512) {
+    const ratio = renderer.getPixelRatio();
+    if (ratio !== fullRatio) renderer.setPixelRatio(fullRatio); // always a sharp picture
     resize();
     syncOptions();
     const shown = marker.visible;
@@ -264,7 +272,8 @@ export function createViewer(canvas, { mesh, background = 0x14181c, onSelect, on
     const out = Object.assign(document.createElement('canvas'), { width: size, height: size });
     out.getContext('2d').drawImage(canvas, (canvas.width - side) / 2, (canvas.height - side) / 2, side, side, 0, 0, size, size);
     marker.visible = shown;
-    if (shown) renderer.render(scene, camera);
+    if (ratio !== fullRatio) { renderer.setPixelRatio(ratio); resize(); }
+    if (shown || ratio !== fullRatio) renderer.render(scene, camera);
     return new Promise((ok, fail) => out.toBlob((b) => (b ? ok(b) : fail(new Error('cover'))), 'image/png'));
   }
 
