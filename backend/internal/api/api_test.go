@@ -14,6 +14,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -271,6 +272,21 @@ func TestCORS(t *testing.T) {
 	evil.Header.Set("Origin", "https://evil.example")
 	if got := do(h, evil).Header().Get("Access-Control-Allow-Origin"); got != "" {
 		t.Errorf("foreign origin allowed: %q", got)
+	}
+}
+
+// A cached response without CORS headers must not be reused for the site: /api/mesh is cacheable.
+func TestVaryOrigin(t *testing.T) {
+	h := newServer(t, fakeBuild(nil))
+	for _, origin := range []string{"", "https://evil.example", "http://localhost:4321"} {
+		req := httptest.NewRequest("GET", "/api/mesh?lod=3", nil)
+		if origin != "" {
+			req.Header.Set("Origin", origin)
+		}
+		rec := do(h, req)
+		if vary := rec.Header().Values("Vary"); rec.Code != 200 || !slices.Contains(vary, "Origin") {
+			t.Errorf("origin %q: status %d, Vary = %q, want Origin", origin, rec.Code, vary)
+		}
 	}
 }
 
