@@ -82,12 +82,14 @@ func (s *Server) recoverer(next http.Handler) http.Handler {
 func (s *Server) cors(next http.Handler) http.Handler {
 	anyOrigin := slices.Contains(s.cfg.AllowedOrigins, "*")
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// On every response, also those without CORS headers: otherwise a browser that cached one of
+		// them (/api/mesh opened directly) would reuse it for the site, and block it.
+		w.Header().Add("Vary", "Origin")
 		origin := r.Header.Get("Origin")
 		allowed := origin != "" && (anyOrigin || slices.Contains(s.cfg.AllowedOrigins, origin))
 		if allowed {
 			h := w.Header()
 			h.Set("Access-Control-Allow-Origin", origin)
-			h.Add("Vary", "Origin")
 			h.Set("Access-Control-Expose-Headers", "Content-Disposition, X-Request-Id, Retry-After")
 		}
 		if r.Method == http.MethodOptions && r.Header.Get("Access-Control-Request-Method") != "" {
