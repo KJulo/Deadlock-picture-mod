@@ -8,7 +8,7 @@ import '@fontsource/jost/400.css';
 import '@fontsource/jost/400-italic.css';
 import '@fontsource/jost/500.css';
 import '../styles/global.css';
-import { SITE } from '../site.js';
+import { SITE, ANALYTICS_TOKEN } from '../site.js';
 import { languages, defaultLang, useDict, fmt, homeUrl, type Lang } from '../i18n/ui';
 
 interface Props { title?: string }
@@ -56,5 +56,9 @@ const ogImageUrl = Astro.site ? new URL('/og-card.jpg', Astro.site).href : '/og-
   </head>
   <body>
     <slot />
+    {import.meta.env.PROD && (
+      <script is:inline type="module" src="https://static.cloudflareinsights.com/beacon.min.js"
+              data-cf-beacon={JSON.stringify({ token: ANALYTICS_TOKEN })}></script>
+    )}
   </body>
 </html>
