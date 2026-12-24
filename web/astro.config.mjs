@@ -1,6 +1,6 @@
 // @ts-check
 import { defineConfig } from 'astro/config';
-import { cspDirectives } from './csp.mjs';
+import { cspDirectives, scriptResources } from './csp.mjs';
 
 // Static site (Cloudflare Pages / GitHub Pages). The API URL comes from PUBLIC_API_BASE.
 // Spanish lives at / and English at /en/ (strings in src/i18n/ui.ts).
@@ -21,6 +21,9 @@ export default defineConfig({
   // A <meta> Content-Security-Policy on every page (see csp.mjs). Astro hashes its own scripts
   // and styles into script-src/style-src, so no 'unsafe-inline' is needed.
   security: {
-    csp: { directives: cspDirectives(env.PUBLIC_API_BASE) },
+    csp: {
+      directives: cspDirectives(env.PUBLIC_API_BASE),
+      scriptDirective: { resources: scriptResources },
+    },
   },
 });

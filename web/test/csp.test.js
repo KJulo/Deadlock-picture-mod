@@ -17,10 +17,10 @@ test('a non-http API base fails the build instead of widening connect-src', () =
   }
 });
 
-test('directives deny by default and allow only the site and the API', () => {
+test('directives deny by default and allow only the site, the API and Web Analytics', () => {
   const d = cspDirectives('https://api.example.com');
   assert.ok(d.includes("default-src 'none'"));
-  assert.ok(d.includes("connect-src 'self' https://api.example.com"));
+  assert.ok(d.includes("connect-src 'self' https://api.example.com https://cloudflareinsights.com"));
   assert.ok(d.includes("object-src 'none'"));
   assert.ok(d.includes("base-uri 'none'"));
   assert.ok(!d.some((x) => x.includes("'unsafe-eval'") || x.includes("'unsafe-inline'") || / \*( |$)/.test(x)));
@@ -35,7 +35,7 @@ for (const file of ['dist/index.html', 'dist/en/index.html']) {
     assert.ok(m, 'no CSP meta tag');
     const csp = m[1];
     assert.match(csp, /default-src 'none'/);
-    assert.match(csp, /script-src 'self'( 'sha256-[A-Za-z0-9+/=]+')*;/);
+    assert.match(csp, /script-src 'self' https:\/\/static\.cloudflareinsights\.com( 'sha256-[A-Za-z0-9+/=]+')*;/);
     assert.doesNotMatch(csp, /unsafe-(inline|eval)/);
     const at = html.indexOf(m[0]);
     assert.ok(at < html.indexOf('<script'), 'CSP after a script');
