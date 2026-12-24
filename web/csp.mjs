@@ -8,7 +8,7 @@
 // - frame-ancestors, X-Frame-Options and the other headers cannot be set by a <meta> tag: they
 //   are in public/_headers (Cloudflare Pages / Netlify).
 
-// Cloudflare Web Analytics: Pages injects its beacon script at deploy time (it is not in dist/).
+// Cloudflare Web Analytics: the beacon script tag is in src/layouts/Base.astro.
 // The script loads from one origin and reports to the other.
 export const ANALYTICS_SCRIPT = 'https://static.cloudflareinsights.com';
 export const ANALYTICS_REPORT = 'https://cloudflareinsights.com';

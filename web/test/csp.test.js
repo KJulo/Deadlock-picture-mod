@@ -3,7 +3,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
-import { apiOrigin, cspDirectives } from '../csp.mjs';
+import { apiOrigin, cspDirectives, ANALYTICS_SCRIPT } from '../csp.mjs';
+import { ANALYTICS_TOKEN } from '../src/site.js';
 
 test('the API origin drops path, query and credentials', () => {
   assert.equal(apiOrigin('https://api.example.run.app/some/path?x=1'), 'https://api.example.run.app');
@@ -42,6 +43,18 @@ for (const file of ['dist/index.html', 'dist/en/index.html']) {
     assert.ok(at < html.indexOf('<link rel="stylesheet"'), 'CSP after a stylesheet');
     // style attributes would be blocked by style-src without 'unsafe-inline'
     assert.doesNotMatch(html, /\sstyle="/, 'inline style attribute in the page');
+  });
+}
+
+for (const file of ['dist/index.html', 'dist/en/index.html']) {
+  test(`${file}: one Web Analytics beacon, from the origin the CSP allows`, () => {
+    const html = readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
+    const tags = html.match(/<script[^>]*data-cf-beacon[^>]*>/g) ?? [];
+    assert.equal(tags.length, 1);
+    assert.ok(tags[0].includes(`src="${ANALYTICS_SCRIPT}/beacon.min.js"`));
+    const data = tags[0].match(/data-cf-beacon=(?:"([^"]*)"|'([^']*)')/);
+    const json = (data[1] ?? data[2]).replace(/&(?:quot|#34);/g, '"');
+    assert.deepEqual(JSON.parse(json), { token: ANALYTICS_TOKEN });
   });
 }
 

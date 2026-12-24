@@ -12,3 +12,6 @@ export const SITE = {
   // Accent colour: the embed stripe in Discord and the mobile browser bar.
   themeColor: '#c49c47',
 };
+
+// Cloudflare Web Analytics site token for deadlock-catmod.pages.dev. Public: it ships in the HTML.
+export const ANALYTICS_TOKEN = '622b1a0b08d140fb875061f026d0f298';
